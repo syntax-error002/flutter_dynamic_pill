@@ -281,6 +281,7 @@ class DynamicPillController extends ChangeNotifier {
     String? subtitle,
   }) {
     if (_disposed || _entry == null) return;
+    if (progress != null && !progress.isFinite) return;
     final clamped = progress?.clamp(0.0, 1.0);
     _entry = _entry!.copyWith(
       progress: clamped,

@@ -308,4 +308,229 @@ void main() {
       expect(mid.foregroundColor, isNotNull);
     });
   });
+
+  group('Regression & edge-case guards', () {
+    test('ignores NaN and Infinity in updateProgress without jumping to 100%',
+        () {
+      final c = DynamicPillController();
+      addTearDown(c.dispose);
+
+      c.loading('Uploading', progress: 0.4);
+      c.updateProgress(double.nan);
+      expect(c.currentEntry?.progress, 0.4);
+
+      c.updateProgress(double.infinity);
+      expect(c.currentEntry?.progress, 0.4);
+    });
+
+    testWidgets(
+        'panning a dismissible:false pill does not freeze its auto-dismiss timer',
+        (tester) async {
+      await tester.pumpWidget(
+        wrapWithScope(home: const Scaffold(body: SizedBox())),
+      );
+
+      DynamicPill.show(
+        const DynamicPillEntry(
+          tone: DynamicPillTone.info,
+          title: 'Locked pill',
+          dismissible: false,
+          duration: Duration(seconds: 2),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      await tester.drag(find.text('Locked pill'), const Offset(0, -30));
+      await tester.pump();
+
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Locked pill'), findsNothing);
+    });
+
+    testWidgets(
+        'nested DynamicPillScope restores outer global controller when popped',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => DynamicPillScope(child: child!),
+          home: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const DynamicPillScope(
+                      child: Scaffold(body: Text('Inner')),
+                    ),
+                  ),
+                );
+              },
+              child: const Text('Push'),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Push'));
+      await tester.pumpAndSettle();
+
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      navigator.pop();
+      await tester.pumpAndSettle();
+
+      DynamicPill.success('Back home', duration: null);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Back home'), findsOneWidget);
+    });
+
+    testWidgets('DynamicPillTheme.merge preserves ThemeExtension properties',
+        (tester) async {
+      DynamicPillTheme? resolved;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            extensions: const [
+              DynamicPillTheme(
+                compactBorderRadius: 12.0,
+                elevation: 4.0,
+              ),
+            ],
+          ),
+          builder: (context, child) {
+            resolved = DynamicPillTheme.resolve(
+              context,
+              const DynamicPillTheme(backgroundColor: Colors.red),
+            );
+            return child!;
+          },
+          home: const SizedBox(),
+        ),
+      );
+
+      expect(resolved!.backgroundColor, Colors.red);
+      expect(resolved!.compactBorderRadius, 12.0);
+      expect(resolved!.elevation, 4.0);
+    });
+
+    testWidgets(
+        'tall expandedChild and 2.0x textScale on small screens do not overflow',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(2.0),
+            ),
+            child: DynamicPillScope(child: child!),
+          ),
+          home: const Scaffold(body: SizedBox()),
+        ),
+      );
+
+      DynamicPill.show(
+        DynamicPillEntry(
+          tone: DynamicPillTone.loading,
+          title: 'Synchronizing very long enterprise workspace backup file',
+          subtitle: 'Attempting reconnect to primary cluster node',
+          progress: 0.64,
+          actionLabel: 'Cancel',
+          onAction: () {},
+          initiallyExpanded: true,
+          duration: null,
+          expandedChild: const SizedBox(height: 500, child: Text('Tall body')),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('narrow 100px parent scope renders without overflow',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 100,
+                height: 200,
+                child: DynamicPillScope(
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      DynamicPill.info('Hi', duration: null);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('mid-exit re-show preserves opacity instead of snapping to 0',
+        (tester) async {
+      await tester.pumpWidget(
+        wrapWithScope(home: const Scaffold(body: SizedBox())),
+      );
+
+      DynamicPill.info('First', duration: null);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      DynamicPill.dismiss();
+      await tester.pump(const Duration(milliseconds: 110));
+
+      DynamicPill.info('Second', duration: null);
+      await tester.pump();
+
+      final opacity = tester.widget<Opacity>(
+        find
+            .descendant(
+              of: find.byType(DynamicPillScope),
+              matching: find.byType(Opacity),
+            )
+            .first,
+      );
+      expect(opacity.opacity, greaterThan(0.2));
+    });
+
+    testWidgets(
+        'replacing expanded pill with compact pill animates collapse smoothly',
+        (tester) async {
+      await tester.pumpWidget(
+        wrapWithScope(home: const Scaffold(body: SizedBox())),
+      );
+
+      DynamicPill.show(
+        const DynamicPillEntry(
+          tone: DynamicPillTone.success,
+          title: 'Expanded first',
+          initiallyExpanded: true,
+          duration: null,
+          expandedChild: SizedBox(height: 150, child: Text('Details')),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.text('Details'), findsOneWidget);
+
+      DynamicPill.info('Now compact', duration: null);
+      await tester.pump();
+      // Still animating out cleanly on early frames instead of popping away.
+      expect(find.text('Details'), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Details'), findsNothing);
+    });
+  });
 }

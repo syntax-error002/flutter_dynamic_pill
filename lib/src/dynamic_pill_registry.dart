@@ -1,23 +1,25 @@
 import 'dynamic_pill_controller.dart';
 
-/// Internal global binding shared between `DynamicPillScope` and the static
-/// `DynamicPill` convenience facade. Not exported from the package barrel.
+/// Internal LIFO global binding shared between `DynamicPillScope` and the
+/// static `DynamicPill` convenience facade. Not exported from the package barrel.
 class DynamicPillRegistry {
   DynamicPillRegistry._();
 
-  static DynamicPillController? activeController;
+  static final List<DynamicPillController> _stack = <DynamicPillController>[];
+
+  static DynamicPillController? get activeController =>
+      _stack.isEmpty ? null : _stack.last;
 
   static void attach(DynamicPillController controller) {
-    activeController = controller;
+    _stack.removeWhere((c) => identical(c, controller));
+    _stack.add(controller);
   }
 
   static void detach(DynamicPillController controller) {
-    if (identical(activeController, controller)) {
-      activeController = null;
-    }
+    _stack.removeWhere((c) => identical(c, controller));
   }
 
   static void reset() {
-    activeController = null;
+    _stack.clear();
   }
 }

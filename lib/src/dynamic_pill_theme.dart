@@ -4,13 +4,16 @@ import 'package:flutter/material.dart';
 
 import 'dynamic_pill_entry.dart';
 
-/// Visual styling and motion configuration for [DynamicPillScope].
+/// Visual styling and motion configuration for `DynamicPillScope`.
 ///
 /// Can be passed directly to `DynamicPillScope(theme: ...)` or registered in
 /// `ThemeData(extensions: [DynamicPillTheme(...)])`.
 @immutable
 class DynamicPillTheme extends ThemeExtension<DynamicPillTheme> {
   /// Creates a [DynamicPillTheme].
+  ///
+  /// Any omitted properties fall back to the active `ThemeExtension` or
+  /// [DynamicPillTheme.dark] defaults when resolved.
   const DynamicPillTheme({
     this.backgroundColor,
     this.foregroundColor,
@@ -22,21 +25,28 @@ class DynamicPillTheme extends ThemeExtension<DynamicPillTheme> {
     this.warningColor,
     this.errorColor,
     this.loadingColor,
-    this.compactBorderRadius = 999.0,
-    this.expandedBorderRadius = 26.0,
-    this.compactPadding =
-        const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
-    this.expandedPadding = const EdgeInsets.all(16.0),
-    this.compactMaxWidth = 340.0,
-    this.expandedMaxWidth = 380.0,
-    this.elevation = 18.0,
+    double? compactBorderRadius,
+    double? expandedBorderRadius,
+    EdgeInsetsGeometry? compactPadding,
+    EdgeInsetsGeometry? expandedPadding,
+    double? compactMaxWidth,
+    double? expandedMaxWidth,
+    double? elevation,
     this.shadowColor,
-    this.animationDuration = const Duration(milliseconds: 420),
-    this.animationCurve = const Cubic(0.22, 1.0, 0.36, 1.0),
+    Duration? animationDuration,
+    Curve? animationCurve,
     this.titleStyle,
     this.subtitleStyle,
     this.actionStyle,
-  });
+  })  : _compactBorderRadius = compactBorderRadius,
+        _expandedBorderRadius = expandedBorderRadius,
+        _compactPadding = compactPadding,
+        _expandedPadding = expandedPadding,
+        _compactMaxWidth = compactMaxWidth,
+        _expandedMaxWidth = expandedMaxWidth,
+        _elevation = elevation,
+        _animationDuration = animationDuration,
+        _animationCurve = animationCurve;
 
   /// Default dark capsule theme inspired by modern island HUDs.
   static const DynamicPillTheme dark = DynamicPillTheme(
@@ -51,6 +61,15 @@ class DynamicPillTheme extends ThemeExtension<DynamicPillTheme> {
     errorColor: Color(0xFFF87171),
     loadingColor: Color(0xFF60A5FA),
     shadowColor: Color(0x5C000000),
+    compactBorderRadius: 999.0,
+    expandedBorderRadius: 26.0,
+    compactPadding: EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
+    expandedPadding: EdgeInsets.all(16.0),
+    compactMaxWidth: 340.0,
+    expandedMaxWidth: 380.0,
+    elevation: 18.0,
+    animationDuration: Duration(milliseconds: 420),
+    animationCurve: Cubic(0.22, 1.0, 0.36, 1.0),
   );
 
   /// Light surface capsule theme for apps preferring bright overlays.
@@ -66,6 +85,15 @@ class DynamicPillTheme extends ThemeExtension<DynamicPillTheme> {
     errorColor: Color(0xFFDC2626),
     loadingColor: Color(0xFF2563EB),
     shadowColor: Color(0x280F172A),
+    compactBorderRadius: 999.0,
+    expandedBorderRadius: 26.0,
+    compactPadding: EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
+    expandedPadding: EdgeInsets.all(16.0),
+    compactMaxWidth: 340.0,
+    expandedMaxWidth: 380.0,
+    elevation: 18.0,
+    animationDuration: Duration(milliseconds: 420),
+    animationCurve: Cubic(0.22, 1.0, 0.36, 1.0),
   );
 
   /// Surface background color of the pill.
@@ -98,35 +126,50 @@ class DynamicPillTheme extends ThemeExtension<DynamicPillTheme> {
   /// Accent color for [DynamicPillTone.loading] and progress bars.
   final Color? loadingColor;
 
+  final double? _compactBorderRadius;
+  final double? _expandedBorderRadius;
+  final EdgeInsetsGeometry? _compactPadding;
+  final EdgeInsetsGeometry? _expandedPadding;
+  final double? _compactMaxWidth;
+  final double? _expandedMaxWidth;
+  final double? _elevation;
+  final Duration? _animationDuration;
+  final Curve? _animationCurve;
+
   /// Corner radius when the pill is in its compact state.
-  final double compactBorderRadius;
+  double get compactBorderRadius => _compactBorderRadius ?? 999.0;
 
   /// Corner radius when the pill is expanded with an `expandedChild`.
-  final double expandedBorderRadius;
+  double get expandedBorderRadius => _expandedBorderRadius ?? 26.0;
 
   /// Inner padding in compact state.
-  final EdgeInsetsGeometry compactPadding;
+  EdgeInsetsGeometry get compactPadding =>
+      _compactPadding ??
+      const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0);
 
   /// Inner padding in expanded state.
-  final EdgeInsetsGeometry expandedPadding;
+  EdgeInsetsGeometry get expandedPadding =>
+      _expandedPadding ?? const EdgeInsets.all(16.0);
 
   /// Maximum width of the compact pill.
-  final double compactMaxWidth;
+  double get compactMaxWidth => _compactMaxWidth ?? 340.0;
 
   /// Maximum width of the expanded card.
-  final double expandedMaxWidth;
+  double get expandedMaxWidth => _expandedMaxWidth ?? 380.0;
 
   /// Drop shadow elevation beneath the pill.
-  final double elevation;
+  double get elevation => _elevation ?? 18.0;
 
   /// Shadow color used when [elevation] is non-zero.
   final Color? shadowColor;
 
   /// Duration of entrance, exit, and morphing transitions.
-  final Duration animationDuration;
+  Duration get animationDuration =>
+      _animationDuration ?? const Duration(milliseconds: 420);
 
   /// Easing curve used for morphing transitions.
-  final Curve animationCurve;
+  Curve get animationCurve =>
+      _animationCurve ?? const Cubic(0.22, 1.0, 0.36, 1.0);
 
   /// Optional custom [TextStyle] for the primary title.
   final TextStyle? titleStyle;
@@ -174,16 +217,17 @@ class DynamicPillTheme extends ThemeExtension<DynamicPillTheme> {
       warningColor: other.warningColor ?? warningColor,
       errorColor: other.errorColor ?? errorColor,
       loadingColor: other.loadingColor ?? loadingColor,
-      compactBorderRadius: other.compactBorderRadius,
-      expandedBorderRadius: other.expandedBorderRadius,
-      compactPadding: other.compactPadding,
-      expandedPadding: other.expandedPadding,
-      compactMaxWidth: other.compactMaxWidth,
-      expandedMaxWidth: other.expandedMaxWidth,
-      elevation: other.elevation,
+      compactBorderRadius: other._compactBorderRadius ?? _compactBorderRadius,
+      expandedBorderRadius:
+          other._expandedBorderRadius ?? _expandedBorderRadius,
+      compactPadding: other._compactPadding ?? _compactPadding,
+      expandedPadding: other._expandedPadding ?? _expandedPadding,
+      compactMaxWidth: other._compactMaxWidth ?? _compactMaxWidth,
+      expandedMaxWidth: other._expandedMaxWidth ?? _expandedMaxWidth,
+      elevation: other._elevation ?? _elevation,
       shadowColor: other.shadowColor ?? shadowColor,
-      animationDuration: other.animationDuration,
-      animationCurve: other.animationCurve,
+      animationDuration: other._animationDuration ?? _animationDuration,
+      animationCurve: other._animationCurve ?? _animationCurve,
       titleStyle: other.titleStyle ?? titleStyle,
       subtitleStyle: other.subtitleStyle ?? subtitleStyle,
       actionStyle: other.actionStyle ?? actionStyle,
@@ -227,16 +271,16 @@ class DynamicPillTheme extends ThemeExtension<DynamicPillTheme> {
       warningColor: warningColor ?? this.warningColor,
       errorColor: errorColor ?? this.errorColor,
       loadingColor: loadingColor ?? this.loadingColor,
-      compactBorderRadius: compactBorderRadius ?? this.compactBorderRadius,
-      expandedBorderRadius: expandedBorderRadius ?? this.expandedBorderRadius,
-      compactPadding: compactPadding ?? this.compactPadding,
-      expandedPadding: expandedPadding ?? this.expandedPadding,
-      compactMaxWidth: compactMaxWidth ?? this.compactMaxWidth,
-      expandedMaxWidth: expandedMaxWidth ?? this.expandedMaxWidth,
-      elevation: elevation ?? this.elevation,
+      compactBorderRadius: compactBorderRadius ?? _compactBorderRadius,
+      expandedBorderRadius: expandedBorderRadius ?? _expandedBorderRadius,
+      compactPadding: compactPadding ?? _compactPadding,
+      expandedPadding: expandedPadding ?? _expandedPadding,
+      compactMaxWidth: compactMaxWidth ?? _compactMaxWidth,
+      expandedMaxWidth: expandedMaxWidth ?? _expandedMaxWidth,
+      elevation: elevation ?? _elevation,
       shadowColor: shadowColor ?? this.shadowColor,
-      animationDuration: animationDuration ?? this.animationDuration,
-      animationCurve: animationCurve ?? this.animationCurve,
+      animationDuration: animationDuration ?? _animationDuration,
+      animationCurve: animationCurve ?? _animationCurve,
       titleStyle: titleStyle ?? this.titleStyle,
       subtitleStyle: subtitleStyle ?? this.subtitleStyle,
       actionStyle: actionStyle ?? this.actionStyle,
@@ -258,23 +302,16 @@ class DynamicPillTheme extends ThemeExtension<DynamicPillTheme> {
       errorColor: Color.lerp(errorColor, other.errorColor, t),
       loadingColor: Color.lerp(loadingColor, other.loadingColor, t),
       compactBorderRadius:
-          lerpDouble(compactBorderRadius, other.compactBorderRadius, t) ??
-              compactBorderRadius,
+          lerpDouble(compactBorderRadius, other.compactBorderRadius, t),
       expandedBorderRadius:
-          lerpDouble(expandedBorderRadius, other.expandedBorderRadius, t) ??
-              expandedBorderRadius,
+          lerpDouble(expandedBorderRadius, other.expandedBorderRadius, t),
       compactPadding:
-          EdgeInsetsGeometry.lerp(compactPadding, other.compactPadding, t) ??
-              compactPadding,
+          EdgeInsetsGeometry.lerp(compactPadding, other.compactPadding, t),
       expandedPadding:
-          EdgeInsetsGeometry.lerp(expandedPadding, other.expandedPadding, t) ??
-              expandedPadding,
-      compactMaxWidth: lerpDouble(compactMaxWidth, other.compactMaxWidth, t) ??
-          compactMaxWidth,
-      expandedMaxWidth:
-          lerpDouble(expandedMaxWidth, other.expandedMaxWidth, t) ??
-              expandedMaxWidth,
-      elevation: lerpDouble(elevation, other.elevation, t) ?? elevation,
+          EdgeInsetsGeometry.lerp(expandedPadding, other.expandedPadding, t),
+      compactMaxWidth: lerpDouble(compactMaxWidth, other.compactMaxWidth, t),
+      expandedMaxWidth: lerpDouble(expandedMaxWidth, other.expandedMaxWidth, t),
+      elevation: lerpDouble(elevation, other.elevation, t),
       shadowColor: Color.lerp(shadowColor, other.shadowColor, t),
       animationDuration: t < 0.5 ? animationDuration : other.animationDuration,
       animationCurve: t < 0.5 ? animationCurve : other.animationCurve,
