@@ -1,0 +1,1076 @@
+import 'dart:math' as math;
+import 'dart:ui';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
+
+import 'dynamic_pill_controller.dart';
+import 'dynamic_pill_entry.dart';
+import 'dynamic_pill_registry.dart';
+import 'dynamic_pill_theme.dart';
+
+/// Mounts the floating morphing pill overlay above [child].
+///
+/// Typically placed inside `MaterialApp.builder`:
+/// ```dart
+/// MaterialApp(
+///   builder: (context, child) => DynamicPillScope(child: child!),
+///   home: const HomePage(),
+/// );
+/// ```
+class DynamicPillScope extends StatefulWidget {
+  /// Creates a [DynamicPillScope].
+  const DynamicPillScope({
+    super.key,
+    required this.child,
+    this.controller,
+    this.theme,
+    this.alignment = Alignment.topCenter,
+    this.margin = const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+    this.useSafeArea = true,
+    this.registerAsGlobal = true,
+  });
+
+  /// Primary subtree rendered beneath the dynamic pill overlay.
+  final Widget child;
+
+  /// Optional external controller. When omitted, an internal
+  /// [DynamicPillController] is created and managed automatically.
+  final DynamicPillController? controller;
+
+  /// Optional visual theme override. Falls back to any [DynamicPillTheme]
+  /// registered in `ThemeData.extensions` and then [DynamicPillTheme.dark].
+  final DynamicPillTheme? theme;
+
+  /// Placement of the pill within the viewport, typically
+  /// [Alignment.topCenter] or [Alignment.bottomCenter].
+  final AlignmentGeometry alignment;
+
+  /// Outer margin applied around the pill inside the safe area.
+  final EdgeInsetsGeometry margin;
+
+  /// Whether to inset the pill away from system notches, status bars, and
+  /// gesture indicators.
+  final bool useSafeArea;
+
+  /// Whether this scope registers its controller with the global
+  /// [DynamicPill] static facade while mounted.
+  final bool registerAsGlobal;
+
+  /// Returns the [DynamicPillController] from the nearest ancestor
+  /// [DynamicPillScope].
+  static DynamicPillController of(BuildContext context) {
+    final controller = maybeOf(context);
+    if (controller == null) {
+      throw FlutterError(
+        'DynamicPillScope.of(context) called with a context that does not '
+        'contain a DynamicPillScope.',
+      );
+    }
+    return controller;
+  }
+
+  /// Returns the [DynamicPillController] from the nearest ancestor
+  /// [DynamicPillScope], or `null` if none exists.
+  static DynamicPillController? maybeOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<_DynamicPillInheritedScope>()
+        ?.controller;
+  }
+
+  @override
+  State<DynamicPillScope> createState() => _DynamicPillScopeState();
+}
+
+class _DynamicPillScopeState extends State<DynamicPillScope> {
+  DynamicPillController? _ownedController;
+
+  DynamicPillController get _effectiveController =>
+      widget.controller ?? _ownedController!;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.controller == null) {
+      _ownedController = DynamicPillController();
+    }
+    if (widget.registerAsGlobal) {
+      DynamicPillRegistry.attach(_effectiveController);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant DynamicPillScope oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.controller != widget.controller) {
+      final oldEffective = oldWidget.controller ?? _ownedController;
+      if (oldEffective != null && oldWidget.registerAsGlobal) {
+        DynamicPillRegistry.detach(oldEffective);
+      }
+
+      if (widget.controller == null) {
+        _ownedController ??= DynamicPillController();
+      } else {
+        _ownedController?.dispose();
+        _ownedController = null;
+      }
+
+      if (widget.registerAsGlobal) {
+        DynamicPillRegistry.attach(_effectiveController);
+      }
+    } else if (oldWidget.registerAsGlobal != widget.registerAsGlobal) {
+      if (widget.registerAsGlobal) {
+        DynamicPillRegistry.attach(_effectiveController);
+      } else {
+        DynamicPillRegistry.detach(_effectiveController);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    if (widget.registerAsGlobal) {
+      DynamicPillRegistry.detach(_effectiveController);
+    }
+    _ownedController?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _effectiveController;
+    return _DynamicPillInheritedScope(
+      controller: controller,
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          widget.child,
+          _DynamicPillViewportLayer(
+            controller: controller,
+            themeOverride: widget.theme,
+            alignment: widget.alignment,
+            margin: widget.margin,
+            useSafeArea: widget.useSafeArea,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DynamicPillInheritedScope extends InheritedWidget {
+  const _DynamicPillInheritedScope({
+    required this.controller,
+    required super.child,
+  });
+
+  final DynamicPillController controller;
+
+  @override
+  bool updateShouldNotify(_DynamicPillInheritedScope oldWidget) =>
+      controller != oldWidget.controller;
+}
+
+class _DynamicPillViewportLayer extends StatefulWidget {
+  const _DynamicPillViewportLayer({
+    required this.controller,
+    required this.themeOverride,
+    required this.alignment,
+    required this.margin,
+    required this.useSafeArea,
+  });
+
+  final DynamicPillController controller;
+  final DynamicPillTheme? themeOverride;
+  final AlignmentGeometry alignment;
+  final EdgeInsetsGeometry margin;
+  final bool useSafeArea;
+
+  @override
+  State<_DynamicPillViewportLayer> createState() =>
+      _DynamicPillViewportLayerState();
+}
+
+class _DynamicPillViewportLayerState extends State<_DynamicPillViewportLayer>
+    with TickerProviderStateMixin {
+  static const SpringDescription _entranceSpring = SpringDescription(
+    mass: 1.0,
+    stiffness: 340.0,
+    damping: 24.0,
+  );
+
+  late final AnimationController _presenceController;
+  late final AnimationController _dragReturnController;
+  Animation<Offset>? _dragReturnAnimation;
+
+  DynamicPillEntry? _renderedEntry;
+  bool _wasVisible = false;
+  Offset _dragOffset = Offset.zero;
+  bool _isDragging = false;
+  bool _isHovered = false;
+  bool _isPressed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _presenceController = AnimationController.unbounded(
+      vsync: this,
+      value: 0.0,
+    )..addStatusListener((status) {
+        final isFinished = status == AnimationStatus.dismissed ||
+            status == AnimationStatus.completed;
+        if (isFinished &&
+            !widget.controller.isVisible &&
+            _presenceController.value <= 0.001 &&
+            mounted) {
+          setState(() => _renderedEntry = null);
+        }
+      });
+
+    _dragReturnController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+    )..addListener(() {
+        if (_dragReturnAnimation != null && mounted) {
+          setState(() => _dragOffset = _dragReturnAnimation!.value);
+        }
+      });
+
+    widget.controller.addListener(_onControllerChanged);
+    _syncWithController(initial: true);
+  }
+
+  @override
+  void didUpdateWidget(covariant _DynamicPillViewportLayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      widget.controller.addListener(_onControllerChanged);
+      _syncWithController();
+    }
+  }
+
+  void _onControllerChanged() {
+    if (mounted) {
+      _syncWithController();
+    }
+  }
+
+  void _syncWithController({bool initial = false}) {
+    final nextEntry = widget.controller.currentEntry;
+    final nextVisible = nextEntry != null;
+
+    if (nextVisible) {
+      _renderedEntry = nextEntry;
+      if (!_wasVisible) {
+        _dragOffset = Offset.zero;
+        if (initial) {
+          _presenceController.value = 1.0;
+        } else {
+          final sim = SpringSimulation(_entranceSpring, 0.0, 1.0, 0.0);
+          _presenceController.animateWith(sim);
+        }
+      }
+    } else if (_wasVisible) {
+      _isPressed = false;
+      _isHovered = false;
+      _presenceController.animateTo(
+        0.0,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeInCubic,
+      );
+    }
+
+    _wasVisible = nextVisible;
+    if (!initial) {
+      setState(() {});
+    }
+  }
+
+  bool get _isBottomAligned {
+    final dir = Directionality.maybeOf(context) ?? TextDirection.ltr;
+    final resolved = widget.alignment.resolve(dir);
+    return resolved.y > 0;
+  }
+
+  void _handleDragUpdate(DragUpdateDetails details, DynamicPillEntry entry) {
+    if (!entry.isDismissible) return;
+    _dragReturnController.stop();
+    setState(() {
+      _isDragging = true;
+      _isPressed = false;
+      final next = _dragOffset + details.delta;
+      final verticalDamped = _isBottomAligned
+          ? (next.dy < 0 ? next.dy * 0.22 : next.dy)
+          : (next.dy > 0 ? next.dy * 0.22 : next.dy);
+      _dragOffset = Offset(next.dx * 0.85, verticalDamped);
+    });
+  }
+
+  void _animateDragBack() {
+    _dragReturnAnimation = Tween<Offset>(
+      begin: _dragOffset,
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _dragReturnController,
+        curve: Curves.easeOutBack,
+      ),
+    );
+    _dragReturnController.forward(from: 0.0);
+  }
+
+  void _handleDragEnd(DragEndDetails details, DynamicPillEntry entry) {
+    if (!entry.isDismissible) return;
+    final velocity = details.velocity.pixelsPerSecond;
+    final dismissedVertically = _isBottomAligned
+        ? (_dragOffset.dy > 28 || velocity.dy > 380)
+        : (_dragOffset.dy < -28 || velocity.dy < -380);
+    final dismissedHorizontally =
+        _dragOffset.dx.abs() > 56 || velocity.dx.abs() > 500;
+
+    setState(() => _isDragging = false);
+
+    if (dismissedVertically || dismissedHorizontally) {
+      _dragOffset = Offset.zero;
+      widget.controller.dismiss();
+    } else {
+      _animateDragBack();
+      if (!widget.controller.isExpanded) {
+        widget.controller.resumeTimer();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
+    _presenceController.dispose();
+    _dragReturnController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = DynamicPillTheme.resolve(context, widget.themeOverride);
+    final isBottom = _isBottomAligned;
+    final activeEntry = widget.controller.currentEntry;
+    final displayEntry = activeEntry ?? _renderedEntry;
+    final isVisible = activeEntry != null;
+    final isExpanded = widget.controller.isExpanded;
+
+    final interactiveScale =
+        _isPressed ? 0.965 : (_isHovered && !isExpanded ? 1.015 : 1.0);
+
+    Widget pillLayer;
+    if (displayEntry == null) {
+      pillLayer = const SizedBox.shrink();
+    } else {
+      pillLayer = AnimatedBuilder(
+        animation: _presenceController,
+        builder: (context, child) {
+          final t = _presenceController.value;
+          final clampedOpacity = t.clamp(0.0, 1.0);
+          final slideY = (1.0 - t) * (isBottom ? 26.0 : -26.0);
+          final presenceScale = 0.88 + 0.12 * t;
+
+          return IgnorePointer(
+            ignoring: !isVisible,
+            child: Opacity(
+              opacity: clampedOpacity,
+              child: Transform.translate(
+                offset: Offset(_dragOffset.dx, _dragOffset.dy + slideY),
+                child: Transform.scale(
+                  scale: presenceScale,
+                  alignment:
+                      isBottom ? Alignment.bottomCenter : Alignment.topCenter,
+                  child: child,
+                ),
+              ),
+            ),
+          );
+        },
+        child: MouseRegion(
+          cursor:
+              (displayEntry.expandedChild != null || displayEntry.onTap != null)
+                  ? SystemMouseCursors.click
+                  : MouseCursor.defer,
+          onEnter: (_) {
+            setState(() => _isHovered = true);
+            widget.controller.pauseTimer();
+          },
+          onExit: (_) {
+            setState(() {
+              _isHovered = false;
+              _isPressed = false;
+            });
+            if (!widget.controller.isExpanded) {
+              widget.controller.resumeTimer();
+            }
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => setState(() => _isPressed = true),
+            onTapUp: (_) => setState(() => _isPressed = false),
+            onTapCancel: () => setState(() => _isPressed = false),
+            onPanStart: (_) => widget.controller.pauseTimer(),
+            onPanUpdate: (details) => _handleDragUpdate(details, displayEntry),
+            onPanEnd: (details) => _handleDragEnd(details, displayEntry),
+            onPanCancel: () {
+              setState(() {
+                _isDragging = false;
+                _isPressed = false;
+              });
+              _animateDragBack();
+              if (!widget.controller.isExpanded) {
+                widget.controller.resumeTimer();
+              }
+            },
+            onTap: () {
+              if (displayEntry.onTap != null) {
+                displayEntry.onTap!();
+              } else if (displayEntry.expandedChild != null) {
+                widget.controller.toggleExpanded();
+              }
+            },
+            child: AnimatedScale(
+              scale: _isDragging ? 0.985 : interactiveScale,
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOutCubic,
+              child: _DynamicPillCard(
+                entry: displayEntry,
+                isExpanded: isExpanded,
+                theme: theme,
+                controller: widget.controller,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget content = Padding(
+      padding: widget.margin,
+      child: pillLayer,
+    );
+
+    if (widget.useSafeArea) {
+      content = SafeArea(child: content);
+    }
+
+    return Positioned.fill(
+      child: Align(
+        alignment: widget.alignment,
+        child: content,
+      ),
+    );
+  }
+}
+
+class _DynamicPillCard extends StatefulWidget {
+  const _DynamicPillCard({
+    required this.entry,
+    required this.isExpanded,
+    required this.theme,
+    required this.controller,
+  });
+
+  final DynamicPillEntry entry;
+  final bool isExpanded;
+  final DynamicPillTheme theme;
+  final DynamicPillController controller;
+
+  @override
+  State<_DynamicPillCard> createState() => _DynamicPillCardState();
+}
+
+class _DynamicPillCardState extends State<_DynamicPillCard>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _expandController;
+  late final Animation<double> _expandCurve;
+
+  @override
+  void initState() {
+    super.initState();
+    _expandController = AnimationController(
+      vsync: this,
+      duration: widget.theme.animationDuration,
+      value: widget.isExpanded ? 1.0 : 0.0,
+    );
+    _expandCurve = CurvedAnimation(
+      parent: _expandController,
+      curve: widget.theme.animationCurve,
+      reverseCurve: Curves.easeInOutCubic,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _DynamicPillCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.theme.animationDuration != widget.theme.animationDuration) {
+      _expandController.duration = widget.theme.animationDuration;
+    }
+    if (oldWidget.isExpanded != widget.isExpanded) {
+      if (widget.isExpanded) {
+        _expandController.forward();
+      } else {
+        _expandController.reverse();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _expandController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = widget.entry;
+    final theme = widget.theme;
+    final bg = theme.backgroundColor ?? DynamicPillTheme.dark.backgroundColor!;
+    final fg = theme.foregroundColor ?? DynamicPillTheme.dark.foregroundColor!;
+    final subColor =
+        theme.subtitleColor ?? DynamicPillTheme.dark.subtitleColor!;
+    final borderColor = theme.borderColor ?? DynamicPillTheme.dark.borderColor!;
+    final accent = theme.accentFor(entry.tone);
+
+    final baseTitleStyle = (theme.titleStyle ??
+            const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              height: 1.25,
+              letterSpacing: -0.15,
+            ))
+        .copyWith(color: fg);
+
+    final baseSubtitleStyle = (theme.subtitleStyle ??
+            const TextStyle(
+              fontSize: 12.0,
+              fontWeight: FontWeight.w400,
+              height: 1.25,
+            ))
+        .copyWith(color: subColor);
+
+    final baseActionStyle = (theme.actionStyle ??
+            const TextStyle(
+              fontSize: 12.0,
+              fontWeight: FontWeight.w600,
+              height: 1.1,
+            ))
+        .copyWith(color: accent);
+
+    final hasProgressBar =
+        entry.tone == DynamicPillTone.loading && entry.progress != null;
+    final pillBrightness = ThemeData.estimateBrightnessForColor(bg);
+    final baseAppTheme = Theme.of(context);
+    final scopedTheme = baseAppTheme.copyWith(
+      brightness: pillBrightness,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: accent,
+        brightness: pillBrightness,
+      ).copyWith(
+        surface: bg,
+        onSurface: fg,
+        onSurfaceVariant: subColor,
+      ),
+      textTheme: baseAppTheme.textTheme.apply(
+        bodyColor: fg,
+        displayColor: fg,
+      ),
+      iconTheme: IconThemeData(color: fg),
+    );
+
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: entry.subtitle != null
+          ? '${entry.title}. ${entry.subtitle}'
+          : entry.title,
+      child: Theme(
+        data: scopedTheme,
+        child: Material(
+          type: MaterialType.transparency,
+          child: DefaultTextStyle(
+            style: baseTitleStyle,
+            child: AnimatedBuilder(
+              animation: _expandCurve,
+              builder: (context, _) {
+                final expandT = _expandCurve.value.clamp(0.0, 1.0);
+                // Cap compact radius to realistic capsule half-height (~32px)
+                // when interpolating toward expandedBorderRadius so corners
+                // morph linearly from frame 1 instead of staying circular.
+                final lerpStartRadius =
+                    math.min(theme.compactBorderRadius, 32.0);
+                final radius = expandT == 0.0
+                    ? theme.compactBorderRadius
+                    : (lerpDouble(
+                          lerpStartRadius,
+                          theme.expandedBorderRadius,
+                          expandT,
+                        ) ??
+                        theme.expandedBorderRadius);
+                final maxWidth = lerpDouble(
+                      theme.compactMaxWidth,
+                      theme.expandedMaxWidth,
+                      expandT,
+                    ) ??
+                    theme.compactMaxWidth;
+                final padding = EdgeInsetsGeometry.lerp(
+                      theme.compactPadding,
+                      theme.expandedPadding,
+                      expandT,
+                    ) ??
+                    theme.compactPadding;
+
+                return ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: 140.0,
+                    maxWidth: maxWidth,
+                  ),
+                  child: TweenAnimationBuilder<Color?>(
+                    tween: ColorTween(end: accent),
+                    duration: const Duration(milliseconds: 260),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, animatedAccent, child) {
+                      final activeAccent = animatedAccent ?? accent;
+                      final resolvedBorder = Color.lerp(
+                            borderColor,
+                            activeAccent.withValues(alpha: 0.34),
+                            expandT,
+                          ) ??
+                          borderColor;
+
+                      return Container(
+                        padding: padding,
+                        decoration: BoxDecoration(
+                          color: bg,
+                          borderRadius: BorderRadius.circular(radius),
+                          gradient: RadialGradient(
+                            center: const Alignment(-0.85, -0.9),
+                            radius: 1.65,
+                            colors: [
+                              Color.alphaBlend(
+                                activeAccent.withValues(alpha: 0.15),
+                                bg,
+                              ),
+                              bg,
+                            ],
+                          ),
+                          border: Border.all(color: resolvedBorder, width: 1.0),
+                          boxShadow: theme.elevation > 0
+                              ? [
+                                  BoxShadow(
+                                    color: theme.shadowColor ??
+                                        DynamicPillTheme.dark.shadowColor!,
+                                    blurRadius: theme.elevation * 1.85,
+                                    spreadRadius: -3.0,
+                                    offset: Offset(0, theme.elevation * 0.55),
+                                  ),
+                                  BoxShadow(
+                                    color: activeAccent.withValues(alpha: 0.11),
+                                    blurRadius: theme.elevation * 0.9,
+                                    spreadRadius: -4.0,
+                                    offset: const Offset(0, 2.0),
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: child,
+                      );
+                    },
+                    child: AnimatedSize(
+                      duration: theme.animationDuration,
+                      curve: theme.animationCurve,
+                      alignment: Alignment.topCenter,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            mainAxisSize: widget.isExpanded
+                                ? MainAxisSize.max
+                                : MainAxisSize.min,
+                            children: [
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 260),
+                                switchInCurve: Curves.easeOutBack,
+                                switchOutCurve: Curves.easeIn,
+                                transitionBuilder: (child, anim) =>
+                                    ScaleTransition(
+                                  scale: Tween<double>(begin: 0.72, end: 1.0)
+                                      .animate(anim),
+                                  child: FadeTransition(
+                                    opacity: anim,
+                                    child: child,
+                                  ),
+                                ),
+                                child: KeyedSubtree(
+                                  key: ValueKey(
+                                    '${entry.tone}_${entry.leading != null}',
+                                  ),
+                                  child: entry.leading ??
+                                      _ToneLeadingIcon(
+                                        tone: entry.tone,
+                                        accent: accent,
+                                        progress: entry.progress,
+                                      ),
+                                ),
+                              ),
+                              const SizedBox(width: 11.0),
+                              Flexible(
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 240),
+                                  switchInCurve: Curves.easeOutCubic,
+                                  switchOutCurve: Curves.easeInCubic,
+                                  transitionBuilder: (child, anim) {
+                                    final isEntering =
+                                        child.key == ValueKey(_textKey(entry));
+                                    final offset = isEntering
+                                        ? const Offset(0, 0.22)
+                                        : const Offset(0, -0.22);
+                                    return FadeTransition(
+                                      opacity: anim,
+                                      child: SlideTransition(
+                                        position: Tween<Offset>(
+                                          begin: offset,
+                                          end: Offset.zero,
+                                        ).animate(anim),
+                                        child: child,
+                                      ),
+                                    );
+                                  },
+                                  layoutBuilder: (current, previous) => Stack(
+                                    alignment: Alignment.centerLeft,
+                                    children: [
+                                      ...previous,
+                                      if (current != null) current,
+                                    ],
+                                  ),
+                                  child: Column(
+                                    key: ValueKey(_textKey(entry)),
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        entry.title,
+                                        maxLines: widget.isExpanded ? 2 : 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: baseTitleStyle,
+                                      ),
+                                      if (entry.subtitle != null &&
+                                          entry.subtitle!.isNotEmpty) ...[
+                                        const SizedBox(height: 2.0),
+                                        Text(
+                                          entry.subtitle!,
+                                          maxLines: widget.isExpanded ? 2 : 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: baseSubtitleStyle,
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              if (hasProgressBar) ...[
+                                const SizedBox(width: 10.0),
+                                _ProgressPercentBadge(
+                                  progress: entry.progress!,
+                                  accent: accent,
+                                ),
+                              ],
+                              if (entry.actionLabel != null &&
+                                  entry.onAction != null) ...[
+                                const SizedBox(width: 10.0),
+                                _PillActionButton(
+                                  label: entry.actionLabel!,
+                                  accent: accent,
+                                  textStyle: baseActionStyle,
+                                  onPressed: () {
+                                    entry.onAction!();
+                                    if (entry.dismissOnAction) {
+                                      widget.controller.dismiss();
+                                    }
+                                  },
+                                ),
+                              ],
+                              if (entry.trailing != null) ...[
+                                const SizedBox(width: 8.0),
+                                entry.trailing!,
+                              ] else if (entry.expandedChild != null) ...[
+                                const SizedBox(width: 8.0),
+                                Container(
+                                  width: 22.0,
+                                  height: 22.0,
+                                  decoration: BoxDecoration(
+                                    color: subColor.withValues(alpha: 0.12),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Transform.rotate(
+                                    angle: expandT * 3.1415926535,
+                                    child: Icon(
+                                      Icons.keyboard_arrow_down_rounded,
+                                      size: 16.0,
+                                      color: subColor,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          if (hasProgressBar) ...[
+                            const SizedBox(height: 10.0),
+                            _PillLinearProgress(
+                              value: entry.progress!,
+                              accent: accent,
+                              trackColor: borderColor,
+                            ),
+                          ],
+                          if (entry.expandedChild != null &&
+                              (_expandController.value > 0.0 ||
+                                  widget.isExpanded))
+                            ClipRect(
+                              child: SizeTransition(
+                                sizeFactor: _expandCurve,
+                                axisAlignment: -1.0,
+                                child: FadeTransition(
+                                  opacity: CurvedAnimation(
+                                    parent: _expandController,
+                                    curve: const Interval(
+                                      0.2,
+                                      1.0,
+                                      curve: Curves.easeOut,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      const SizedBox(height: 12.0),
+                                      Divider(
+                                        height: 1.0,
+                                        thickness: 1.0,
+                                        color: borderColor,
+                                      ),
+                                      const SizedBox(height: 12.0),
+                                      entry.expandedChild!,
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _textKey(DynamicPillEntry entry) =>
+      '${entry.title}|${entry.subtitle ?? ''}';
+}
+
+class _ToneLeadingIcon extends StatelessWidget {
+  const _ToneLeadingIcon({
+    required this.tone,
+    required this.accent,
+    required this.progress,
+  });
+
+  final DynamicPillTone tone;
+  final Color accent;
+  final double? progress;
+
+  @override
+  Widget build(BuildContext context) {
+    if (tone == DynamicPillTone.loading) {
+      return Container(
+        width: 28.0,
+        height: 28.0,
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: 0.14),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: accent.withValues(alpha: 0.25),
+            width: 1.0,
+          ),
+        ),
+        padding: const EdgeInsets.all(5.5),
+        child: CircularProgressIndicator(
+          value: progress,
+          strokeWidth: 2.2,
+          strokeCap: StrokeCap.round,
+          color: accent,
+          backgroundColor: accent.withValues(alpha: 0.18),
+        ),
+      );
+    }
+
+    final iconData = switch (tone) {
+      DynamicPillTone.neutral => Icons.bolt_rounded,
+      DynamicPillTone.info => Icons.info_rounded,
+      DynamicPillTone.success => Icons.check_rounded,
+      DynamicPillTone.warning => Icons.warning_rounded,
+      DynamicPillTone.error => Icons.close_rounded,
+      DynamicPillTone.loading => Icons.sync_rounded,
+    };
+
+    return Container(
+      width: 28.0,
+      height: 28.0,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            accent.withValues(alpha: 0.28),
+            accent.withValues(alpha: 0.12),
+          ],
+        ),
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: accent.withValues(alpha: 0.32),
+          width: 1.0,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        iconData,
+        size: 16.0,
+        color: accent,
+      ),
+    );
+  }
+}
+
+class _ProgressPercentBadge extends StatelessWidget {
+  const _ProgressPercentBadge({
+    required this.progress,
+    required this.accent,
+  });
+
+  final double progress;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = (progress.clamp(0.0, 1.0) * 100).round();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7.0, vertical: 3.0),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999.0),
+      ),
+      child: Text(
+        '$pct%',
+        style: TextStyle(
+          fontSize: 11.0,
+          fontWeight: FontWeight.w700,
+          color: accent,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+}
+
+class _PillActionButton extends StatelessWidget {
+  const _PillActionButton({
+    required this.label,
+    required this.accent,
+    required this.textStyle,
+    required this.onPressed,
+  });
+
+  final String label;
+  final Color accent;
+  final TextStyle textStyle;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(999.0),
+        hoverColor: accent.withValues(alpha: 0.18),
+        splashColor: accent.withValues(alpha: 0.24),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11.0, vertical: 5.5),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(999.0),
+            border: Border.all(
+              color: accent.withValues(alpha: 0.30),
+              width: 1.0,
+            ),
+          ),
+          child: Text(
+            label,
+            style: textStyle,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PillLinearProgress extends StatelessWidget {
+  const _PillLinearProgress({
+    required this.value,
+    required this.accent,
+    required this.trackColor,
+  });
+
+  final double value;
+  final Color accent;
+  final Color trackColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final clamped = value.clamp(0.0, 1.0);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(999.0),
+      child: Container(
+        height: 5.0,
+        color: trackColor,
+        alignment: Alignment.centerLeft,
+        child: AnimatedFractionallySizedBox(
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          widthFactor: clamped,
+          heightFactor: 1.0,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999.0),
+              gradient: LinearGradient(
+                colors: [
+                  accent.withValues(alpha: 0.85),
+                  accent,
+                ],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: accent.withValues(alpha: 0.45),
+                  blurRadius: 6.0,
+                ),
+              ],
+            ),
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+  }
+}

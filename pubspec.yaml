@@ -1,0 +1,40 @@
+name: dynamic_pill
+description: >-
+  Cross-platform Dynamic Island style morphing status pill, progress HUD,
+  promise toast, and expandable action card for Flutter with zero dependencies.
+version: 0.1.0
+repository: https://github.com/syntax-error002/flutter_dynamic_pill
+issue_tracker: https://github.com/syntax-error002/flutter_dynamic_pill/issues
+topics:
+  - ui
+  - toast
+  - animation
+  - hud
+  - dynamic-island
+
+screenshots:
+  - description: 'Compact progress pill with live percentage badge and gradient progress bar'
+    path: screenshots/compact_progress.png
+  - description: 'Expanded live activity card with auto-themed action buttons'
+    path: screenshots/expanded_card.png
+
+environment:
+  sdk: ">=3.6.0 <4.0.0"
+  flutter: ">=3.27.0"
+
+platforms:
+  android:
+  ios:
+  linux:
+  macos:
+  web:
+  windows:
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

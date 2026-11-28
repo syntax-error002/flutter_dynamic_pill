@@ -1,0 +1,10 @@
+.dart_tool/
+.idea/
+.metadata
+*.iml
+build/
+doc/
+pubspec.lock
+example/.dart_tool/
+example/build/
+example/pubspec.lock
