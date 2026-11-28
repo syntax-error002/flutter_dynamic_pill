@@ -3,33 +3,19 @@
 [![pub package](https://img.shields.io/pub/v/dynamic_pill.svg)](https://pub.dev/packages/dynamic_pill)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/syntax-error002/flutter_dynamic_pill/blob/main/LICENSE)
 
-Cross-platform **Dynamic Island–style morphing status pill**, **progress HUD**, **promise toast**, and **expandable live-activity card** for Flutter — with **zero external dependencies**.
+A morphing status pill overlay for Flutter — loading spinners, live progress bars, async `Future` toasts, undo actions, and expandable cards in a single widget. Zero external dependencies, works on Android, iOS, Web, macOS, Windows, and Linux.
 
-> Replace stacked snackbars, blocking loading dialogs, and custom `OverlayEntry` hacks with one smooth, adaptive capsule across **Android, iOS, Web, macOS, Windows, and Linux**.
-
-| Progress HUD | Expanded Card |
-|---|---|
-| ![Compact progress pill](https://raw.githubusercontent.com/syntax-error002/flutter_dynamic_pill/main/screenshots/compact_progress.png) | ![Expanded live card](https://raw.githubusercontent.com/syntax-error002/flutter_dynamic_pill/main/screenshots/expanded_card.png) |
-
-## Why `dynamic_pill`?
-
-* **True in-place morphing:** Transitions smoothly from loading spinner → determinate progress bar → success checkmark → expanded card without janky overlay jumps.
-* **Promise-aware (`DynamicPill.run`):** Automatically shows loading while a `Future` runs, then morphs to success or error and dismisses.
-* **Live progress streams:** Pipe any `Stream<double>` directly into a determinate progress pill.
-* **Expandable cards:** Attach any `expandedChild` widget to let users tap for quick actions or live details.
-* **Smart timer pause:** Auto-dismiss countdown pauses on hover, drag, or expansion, and resumes automatically afterward.
-* **Zero dependencies:** Pure Flutter SDK (`flutter` only), Wasm-ready, themeable via `DynamicPillTheme` (`ThemeExtension`).
+![dynamic_pill demo](https://raw.githubusercontent.com/syntax-error002/flutter_dynamic_pill/main/screenshots/demo.gif)
 
 ## Install
 
-```yaml
-dependencies:
-  dynamic_pill: ^0.1.0
+```bash
+flutter pub add dynamic_pill
 ```
 
-## Quick Start
+## Setup
 
-### 1. Mount `DynamicPillScope` once
+Wrap your app once in `DynamicPillScope` inside `MaterialApp.builder`:
 
 ```dart
 MaterialApp(
@@ -38,52 +24,157 @@ MaterialApp(
 );
 ```
 
-### 2. Trigger from anywhere (no `BuildContext` needed)
+Then trigger pills from anywhere without `BuildContext`:
 
 ```dart
-// Status pills
-DynamicPill.success('Copied to clipboard');
+DynamicPill.success('Saved', subtitle: 'Profile updated');
+```
+
+---
+
+## Recipes
+
+### Status pills
+
+```dart
 DynamicPill.info('AirPods Connected', subtitle: 'Battery 92%');
-DynamicPill.warning('Low storage', subtitle: '1.2 GB remaining');
+DynamicPill.warning('Storage 88% full');
 DynamicPill.error(
   'Payment declined',
+  subtitle: 'Card ending in 4242',
   actionLabel: 'Retry',
-  onAction: () => retryPayment(),
+  onAction: retryPayment,
 );
 ```
 
-### 3. Promise Toast (`Loading` → `Success` / `Error`)
+### Async `Future` morphing (`DynamicPill.run`)
+
+Shows a loading pill while the `Future` runs, then morphs in-place to `success` or `error` (and ignores stale completions if another pill replaced it mid-flight):
 
 ```dart
-final files = await DynamicPill.run(
-  'Syncing workspace…',
-  () => api.syncFiles(),
-  onSuccess: (count) => 'Synced $count files',
+final count = await DynamicPill.run<int>(
+  'Syncing notes…',
+  () => api.syncNotes(),
+  loadingSubtitle: 'Connecting to edge cache',
+  onSuccess: (n) => 'Synced $n notes',
   onError: (err) => 'Sync failed',
 );
 ```
 
-### 4. Streamed Progress & Expandable Cards
+### Live progress stream
+
+Pipe any `Stream<double>` (`0.0..1.0`) or update manually via `DynamicPill.updateProgress`:
 
 ```dart
 DynamicPill.loading(
   'Uploading build.ipa',
+  subtitle: 'Compressing bundle…',
+  progress: 0.0,
   progressStream: uploadProgressStream,
 );
 
+// Or update imperatively:
+DynamicPill.updateProgress(0.65, subtitle: '65% uploaded');
+```
+
+### Expandable card
+
+Attach `expandedChild` so users can tap the pill to expand (auto-dismiss pauses while expanded or hovered):
+
+```dart
 DynamicPill.show(
   DynamicPillEntry(
-    tone: DynamicPillTone.info,
-    title: 'Rider arriving in 4 min',
-    subtitle: 'Tap for order details',
-    expandedChild: OrderDetailsCard(),
+    tone: DynamicPillTone.success,
+    title: 'Backup ready',
+    subtitle: 'notes-backup.zip • 1.4 MB',
+    duration: const Duration(seconds: 7),
+    expandedChild: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Snapshot encrypted with AES-256.'),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: copyLink,
+                child: const Text('Copy Link'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton(
+                onPressed: DynamicPill.dismiss,
+                child: const Text('Done'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
   ),
 );
 ```
 
-## Theming & Placement
+Material buttons and text inside `expandedChild` automatically adapt to the pill's dark/light surface brightness.
 
-Use `DynamicPillTheme.dark` (default), `DynamicPillTheme.light`, or register your own `DynamicPillTheme` inside `ThemeData.extensions`. Change placement via `DynamicPillScope(alignment: Alignment.bottomCenter, ...)`.
+### Undo toast
+
+Set `dismissOnAction: false` when the action button replaces the pill with a confirmation:
+
+```dart
+DynamicPill.info(
+  'Archived 3 messages',
+  actionLabel: 'Undo',
+  dismissOnAction: false,
+  onAction: () {
+    restoreMessages();
+    DynamicPill.success('Restored 3 messages');
+  },
+);
+```
+
+---
+
+## Configuration Reference
+
+### `DynamicPillScope`
+
+| Parameter | Default | Purpose |
+|---|---|---|
+| `alignment` | `Alignment.topCenter` | Viewport anchor (`Alignment.bottomCenter`, etc.) |
+| `theme` | `DynamicPillTheme.dark` | Visual theme (`DynamicPillTheme.light` or custom) |
+| `margin` | `horizontal: 16, vertical: 12` | Outer margin inside safe area |
+| `useSafeArea` | `true` | Avoid notches, status bars, and home indicators |
+| `controller` | auto-created | Pass your own `DynamicPillController` for scoped/test use |
+| `registerAsGlobal` | `true` | Bind this scope to static `DynamicPill.*` calls |
+
+### `DynamicPillEntry`
+
+| Parameter | Default | Purpose |
+|---|---|---|
+| `tone` | `DynamicPillTone.neutral` | `neutral`, `info`, `success`, `warning`, `error`, `loading` |
+| `title` / `subtitle` | `required` / `null` | Primary text and optional secondary line |
+| `leading` / `trailing` | `null` | Override default icon/spinner or add trailing widget |
+| `progress` / `progressStream` | `null` | Determinate progress bar (`0.0..1.0`) + `%` chip |
+| `actionLabel` / `onAction` | `null` | Inline action button |
+| `expandedChild` | `null` | Widget revealed on tap |
+| `duration` | `3s` (`4s` error, `null` loading) | Auto-dismiss delay (`null` = persistent) |
+| `dismissible` | `false` loading, `true` others | Swipe up/down/sideways to dismiss |
+| `haptics` | `true` | Subtle mobile haptic feedback |
+
+### `DynamicPillTheme`
+
+Can be passed to `DynamicPillScope(theme: ...)` or `ThemeData(extensions: [DynamicPillTheme(...)])`. Exposes `backgroundColor`, `foregroundColor`, `subtitleColor`, `borderColor`, `shadowColor`, per-tone accent colors (`infoColor`, `successColor`, `warningColor`, `errorColor`, `loadingColor`), `compactBorderRadius`, `expandedBorderRadius`, `compactMaxWidth`, `expandedMaxWidth`, `elevation`, `animationDuration`, `animationCurve`, and `titleStyle` / `subtitleStyle` / `actionStyle`.
+
+## Example
+
+Run the interactive demo app in [`example/`](https://github.com/syntax-error002/flutter_dynamic_pill/tree/main/example):
+
+```bash
+cd example
+flutter run
+```
 
 ## License
 
