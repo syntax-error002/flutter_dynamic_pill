@@ -165,7 +165,7 @@ DynamicPill.info(
 
 ### `DynamicPillTheme`
 
-Can be passed to `DynamicPillScope(theme: ...)` or `ThemeData(extensions: [DynamicPillTheme(...)])`. Exposes `backgroundColor`, `foregroundColor`, `subtitleColor`, `borderColor`, `shadowColor`, per-tone accent colors (`infoColor`, `successColor`, `warningColor`, `errorColor`, `loadingColor`), `compactBorderRadius`, `expandedBorderRadius`, `compactMaxWidth`, `expandedMaxWidth`, `elevation`, `animationDuration`, `animationCurve`, and `titleStyle` / `subtitleStyle` / `actionStyle`.
+Can be passed to `DynamicPillScope(theme: ...)` or scoped to a subtree via `DynamicPillThemeScope(theme: ..., child: ...)`. Exposes `backgroundColor`, `foregroundColor`, `subtitleColor`, `borderColor`, `shadowColor`, per-tone accent colors (`infoColor`, `successColor`, `warningColor`, `errorColor`, `loadingColor`), `compactBorderRadius`, `expandedBorderRadius`, `compactMaxWidth`, `expandedMaxWidth`, `elevation`, `animationDuration`, `animationCurve`, and `titleStyle` / `subtitleStyle` / `actionStyle`.
 
 ## Example
 

@@ -123,39 +123,46 @@ class DemoHomePage extends StatelessWidget {
         title: 'Rider arriving in 4 min',
         subtitle: 'Tap to view order details',
         duration: const Duration(seconds: 8),
-        expandedChild: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Order #4829 • Artisan Coffee Co.',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              '2x Flat White, 1x Almond Croissant',
-              style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.tonal(
-                    onPressed: () {
-                      DynamicPill.info('Calling rider…');
-                    },
-                    child: const Text('Call Rider'),
+        expandedChild: Theme(
+          data: ThemeData(
+            brightness: isLightPill ? Brightness.light : Brightness.dark,
+            colorSchemeSeed: const Color(0xFF38BDF8),
+            useMaterial3: true,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Order #4829 • Artisan Coffee Co.',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                '2x Flat White, 1x Almond Croissant',
+                style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.tonal(
+                      onPressed: () {
+                        DynamicPill.info('Calling rider…');
+                      },
+                      child: const Text('Call Rider'),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: DynamicPill.dismiss,
-                    child: const Text('Got it'),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: DynamicPill.dismiss,
+                      child: const Text('Got it'),
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

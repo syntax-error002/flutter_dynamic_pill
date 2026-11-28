@@ -1,19 +1,19 @@
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import 'dynamic_pill_entry.dart';
 
 /// Visual styling and motion configuration for `DynamicPillScope`.
 ///
-/// Can be passed directly to `DynamicPillScope(theme: ...)` or registered in
-/// `ThemeData(extensions: [DynamicPillTheme(...)])`.
+/// Pass directly to `DynamicPillScope(theme: ...)` or scope a subtree via
+/// [DynamicPillThemeScope].
 @immutable
-class DynamicPillTheme extends ThemeExtension<DynamicPillTheme> {
+class DynamicPillTheme {
   /// Creates a [DynamicPillTheme].
   ///
-  /// Any omitted properties fall back to the active `ThemeExtension` or
-  /// [DynamicPillTheme.dark] defaults when resolved.
+  /// Any omitted properties fall back to the nearest [DynamicPillThemeScope]
+  /// or [DynamicPillTheme.dark] defaults when resolved.
   const DynamicPillTheme({
     this.backgroundColor,
     this.foregroundColor,
@@ -193,14 +193,13 @@ class DynamicPillTheme extends ThemeExtension<DynamicPillTheme> {
   }
 
   /// Resolves effective theme defaults by merging [override] with any
-  /// [ThemeExtension] registered on [BuildContext] and [dark] defaults.
+  /// ancestor [DynamicPillThemeScope] and [dark] defaults.
   static DynamicPillTheme resolve(
     BuildContext context, [
     DynamicPillTheme? override,
   ]) {
-    final ext = Theme.of(context).extension<DynamicPillTheme>();
-    final base = dark;
-    return base.merge(ext).merge(override);
+    final scoped = DynamicPillThemeScope.maybeOf(context);
+    return dark.merge(scoped).merge(override);
   }
 
   /// Returns a new [DynamicPillTheme] applying non-null fields from [other].
@@ -234,7 +233,7 @@ class DynamicPillTheme extends ThemeExtension<DynamicPillTheme> {
     );
   }
 
-  @override
+  /// Returns a copy of this theme with the specified fields replaced.
   DynamicPillTheme copyWith({
     Color? backgroundColor,
     Color? foregroundColor,
@@ -287,37 +286,79 @@ class DynamicPillTheme extends ThemeExtension<DynamicPillTheme> {
     );
   }
 
-  @override
-  DynamicPillTheme lerp(ThemeExtension<DynamicPillTheme>? other, double t) {
-    if (other is! DynamicPillTheme) return this;
+  /// Linearly interpolates between two [DynamicPillTheme] instances.
+  static DynamicPillTheme lerp(
+    DynamicPillTheme? a,
+    DynamicPillTheme? b,
+    double t,
+  ) {
+    final first = a ?? dark;
+    final second = b ?? dark;
     return DynamicPillTheme(
-      backgroundColor: Color.lerp(backgroundColor, other.backgroundColor, t),
-      foregroundColor: Color.lerp(foregroundColor, other.foregroundColor, t),
-      subtitleColor: Color.lerp(subtitleColor, other.subtitleColor, t),
-      borderColor: Color.lerp(borderColor, other.borderColor, t),
-      neutralColor: Color.lerp(neutralColor, other.neutralColor, t),
-      infoColor: Color.lerp(infoColor, other.infoColor, t),
-      successColor: Color.lerp(successColor, other.successColor, t),
-      warningColor: Color.lerp(warningColor, other.warningColor, t),
-      errorColor: Color.lerp(errorColor, other.errorColor, t),
-      loadingColor: Color.lerp(loadingColor, other.loadingColor, t),
+      backgroundColor:
+          Color.lerp(first.backgroundColor, second.backgroundColor, t),
+      foregroundColor:
+          Color.lerp(first.foregroundColor, second.foregroundColor, t),
+      subtitleColor: Color.lerp(first.subtitleColor, second.subtitleColor, t),
+      borderColor: Color.lerp(first.borderColor, second.borderColor, t),
+      neutralColor: Color.lerp(first.neutralColor, second.neutralColor, t),
+      infoColor: Color.lerp(first.infoColor, second.infoColor, t),
+      successColor: Color.lerp(first.successColor, second.successColor, t),
+      warningColor: Color.lerp(first.warningColor, second.warningColor, t),
+      errorColor: Color.lerp(first.errorColor, second.errorColor, t),
+      loadingColor: Color.lerp(first.loadingColor, second.loadingColor, t),
       compactBorderRadius:
-          lerpDouble(compactBorderRadius, other.compactBorderRadius, t),
-      expandedBorderRadius:
-          lerpDouble(expandedBorderRadius, other.expandedBorderRadius, t),
-      compactPadding:
-          EdgeInsetsGeometry.lerp(compactPadding, other.compactPadding, t),
-      expandedPadding:
-          EdgeInsetsGeometry.lerp(expandedPadding, other.expandedPadding, t),
-      compactMaxWidth: lerpDouble(compactMaxWidth, other.compactMaxWidth, t),
-      expandedMaxWidth: lerpDouble(expandedMaxWidth, other.expandedMaxWidth, t),
-      elevation: lerpDouble(elevation, other.elevation, t),
-      shadowColor: Color.lerp(shadowColor, other.shadowColor, t),
-      animationDuration: t < 0.5 ? animationDuration : other.animationDuration,
-      animationCurve: t < 0.5 ? animationCurve : other.animationCurve,
-      titleStyle: TextStyle.lerp(titleStyle, other.titleStyle, t),
-      subtitleStyle: TextStyle.lerp(subtitleStyle, other.subtitleStyle, t),
-      actionStyle: TextStyle.lerp(actionStyle, other.actionStyle, t),
+          lerpDouble(first.compactBorderRadius, second.compactBorderRadius, t),
+      expandedBorderRadius: lerpDouble(
+        first.expandedBorderRadius,
+        second.expandedBorderRadius,
+        t,
+      ),
+      compactPadding: EdgeInsetsGeometry.lerp(
+          first.compactPadding, second.compactPadding, t),
+      expandedPadding: EdgeInsetsGeometry.lerp(
+        first.expandedPadding,
+        second.expandedPadding,
+        t,
+      ),
+      compactMaxWidth:
+          lerpDouble(first.compactMaxWidth, second.compactMaxWidth, t),
+      expandedMaxWidth:
+          lerpDouble(first.expandedMaxWidth, second.expandedMaxWidth, t),
+      elevation: lerpDouble(first.elevation, second.elevation, t),
+      shadowColor: Color.lerp(first.shadowColor, second.shadowColor, t),
+      animationDuration:
+          t < 0.5 ? first.animationDuration : second.animationDuration,
+      animationCurve: t < 0.5 ? first.animationCurve : second.animationCurve,
+      titleStyle: TextStyle.lerp(first.titleStyle, second.titleStyle, t),
+      subtitleStyle:
+          TextStyle.lerp(first.subtitleStyle, second.subtitleStyle, t),
+      actionStyle: TextStyle.lerp(first.actionStyle, second.actionStyle, t),
     );
   }
+}
+
+/// Provides a [DynamicPillTheme] to descendant `DynamicPillScope` widgets
+/// without requiring Material or Cupertino theme dependencies.
+class DynamicPillThemeScope extends InheritedWidget {
+  /// Creates a [DynamicPillThemeScope].
+  const DynamicPillThemeScope({
+    super.key,
+    required this.theme,
+    required super.child,
+  });
+
+  /// Theme configuration inherited by descendant `DynamicPillScope`s.
+  final DynamicPillTheme theme;
+
+  /// Returns the nearest ancestor [DynamicPillTheme], or `null` if none exists.
+  static DynamicPillTheme? maybeOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<DynamicPillThemeScope>()
+        ?.theme;
+  }
+
+  @override
+  bool updateShouldNotify(DynamicPillThemeScope oldWidget) =>
+      theme != oldWidget.theme;
 }

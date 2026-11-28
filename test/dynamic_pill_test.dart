@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:dynamic_pill/dynamic_pill.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -9,13 +9,25 @@ void main() {
     DynamicPill.reset();
   });
 
+  PageRoute<T> testRouteBuilder<T>(
+    RouteSettings settings,
+    WidgetBuilder builder,
+  ) {
+    return PageRouteBuilder<T>(
+      settings: settings,
+      pageBuilder: (context, _, __) => builder(context),
+    );
+  }
+
   Widget wrapWithScope({
     required Widget home,
     DynamicPillController? controller,
     DynamicPillTheme? theme,
     AlignmentGeometry alignment = Alignment.topCenter,
   }) {
-    return MaterialApp(
+    return WidgetsApp(
+      color: const Color(0xFF000000),
+      pageRouteBuilder: testRouteBuilder,
       builder: (context, child) => DynamicPillScope(
         controller: controller,
         theme: theme,
@@ -39,7 +51,7 @@ void main() {
     testWidgets('shows and auto-dismisses transient pill after duration',
         (tester) async {
       await tester.pumpWidget(
-        wrapWithScope(home: const Scaffold(body: Text('Body'))),
+        wrapWithScope(home: const Center(child: Text('Body'))),
       );
 
       DynamicPill.success(
@@ -64,12 +76,14 @@ void main() {
       var tapped = false;
       await tester.pumpWidget(
         wrapWithScope(
-          home: Scaffold(
-            body: Align(
-              alignment: Alignment.topCenter,
-              child: ElevatedButton(
-                onPressed: () => tapped = true,
-                child: const Text('Tap Me'),
+          home: Align(
+            alignment: Alignment.topCenter,
+            child: GestureDetector(
+              onTap: () => tapped = true,
+              child: const SizedBox(
+                width: 120,
+                height: 48,
+                child: Center(child: Text('Tap Me')),
               ),
             ),
           ),
@@ -86,7 +100,7 @@ void main() {
   group('DynamicPill.run (promise morphing)', () {
     testWidgets('morphs loading -> success and returns result', (tester) async {
       await tester.pumpWidget(
-        wrapWithScope(home: const Scaffold(body: SizedBox())),
+        wrapWithScope(home: const SizedBox.expand()),
       );
 
       final completer = Completer<int>();
@@ -116,7 +130,7 @@ void main() {
 
     testWidgets('morphs loading -> error and rethrows', (tester) async {
       await tester.pumpWidget(
-        wrapWithScope(home: const Scaffold(body: SizedBox())),
+        wrapWithScope(home: const SizedBox.expand()),
       );
 
       final completer = Completer<void>();
@@ -143,7 +157,7 @@ void main() {
     testWidgets('does not overwrite newer pill if replaced mid-flight',
         (tester) async {
       await tester.pumpWidget(
-        wrapWithScope(home: const Scaffold(body: SizedBox())),
+        wrapWithScope(home: const SizedBox.expand()),
       );
 
       final completer = Completer<String>();
@@ -174,7 +188,7 @@ void main() {
       await tester.pumpWidget(
         wrapWithScope(
           controller: controller,
-          home: const Scaffold(body: SizedBox()),
+          home: const SizedBox.expand(),
         ),
       );
 
@@ -197,7 +211,7 @@ void main() {
     testWidgets('tapping pill toggles expandedChild and pauses auto-dismiss',
         (tester) async {
       await tester.pumpWidget(
-        wrapWithScope(home: const Scaffold(body: SizedBox())),
+        wrapWithScope(home: const SizedBox.expand()),
       );
 
       DynamicPill.show(
@@ -236,7 +250,7 @@ void main() {
         (tester) async {
       var undone = false;
       await tester.pumpWidget(
-        wrapWithScope(home: const Scaffold(body: SizedBox())),
+        wrapWithScope(home: const SizedBox.expand()),
       );
 
       DynamicPill.info(
@@ -259,7 +273,7 @@ void main() {
         (tester) async {
       var dismissed = false;
       await tester.pumpWidget(
-        wrapWithScope(home: const Scaffold(body: SizedBox())),
+        wrapWithScope(home: const SizedBox.expand()),
       );
 
       DynamicPill.show(
@@ -284,7 +298,7 @@ void main() {
     testWidgets('loading pill is not swipe-dismissible by default',
         (tester) async {
       await tester.pumpWidget(
-        wrapWithScope(home: const Scaffold(body: SizedBox())),
+        wrapWithScope(home: const SizedBox.expand()),
       );
 
       DynamicPill.loading('Processing payment');
@@ -303,7 +317,11 @@ void main() {
     });
 
     test('DynamicPillTheme.lerp interpolates smoothly', () {
-      final mid = DynamicPillTheme.dark.lerp(DynamicPillTheme.light, 0.5);
+      final mid = DynamicPillTheme.lerp(
+        DynamicPillTheme.dark,
+        DynamicPillTheme.light,
+        0.5,
+      );
       expect(mid.backgroundColor, isNotNull);
       expect(mid.foregroundColor, isNotNull);
     });
@@ -327,7 +345,7 @@ void main() {
         'panning a dismissible:false pill does not freeze its auto-dismiss timer',
         (tester) async {
       await tester.pumpWidget(
-        wrapWithScope(home: const Scaffold(body: SizedBox())),
+        wrapWithScope(home: const SizedBox.expand()),
       );
 
       DynamicPill.show(
@@ -353,20 +371,28 @@ void main() {
         'nested DynamicPillScope restores outer global controller when popped',
         (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
+        WidgetsApp(
+          color: const Color(0xFF000000),
+          pageRouteBuilder: testRouteBuilder,
           builder: (context, child) => DynamicPillScope(child: child!),
           home: Builder(
-            builder: (context) => ElevatedButton(
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const DynamicPillScope(
-                      child: Scaffold(body: Text('Inner')),
+            builder: (context) => Center(
+              child: GestureDetector(
+                onTap: () {
+                  Navigator.of(context).push(
+                    PageRouteBuilder<void>(
+                      pageBuilder: (_, __, ___) => const DynamicPillScope(
+                        child: Center(child: Text('Inner')),
+                      ),
                     ),
-                  ),
-                );
-              },
-              child: const Text('Push'),
+                  );
+                },
+                child: const SizedBox(
+                  width: 100,
+                  height: 48,
+                  child: Center(child: Text('Push')),
+                ),
+              ),
             ),
           ),
         ),
@@ -385,31 +411,34 @@ void main() {
       expect(find.text('Back home'), findsOneWidget);
     });
 
-    testWidgets('DynamicPillTheme.merge preserves ThemeExtension properties',
+    testWidgets('DynamicPillTheme.merge preserves DynamicPillThemeScope fields',
         (tester) async {
       DynamicPillTheme? resolved;
+      const customRed = Color(0xFFE53935);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(
-            extensions: const [
-              DynamicPillTheme(
-                compactBorderRadius: 12.0,
-                elevation: 4.0,
-              ),
-            ],
+        WidgetsApp(
+          color: const Color(0xFF000000),
+          pageRouteBuilder: testRouteBuilder,
+          builder: (context, child) => DynamicPillThemeScope(
+            theme: const DynamicPillTheme(
+              compactBorderRadius: 12.0,
+              elevation: 4.0,
+            ),
+            child: Builder(
+              builder: (innerContext) {
+                resolved = DynamicPillTheme.resolve(
+                  innerContext,
+                  const DynamicPillTheme(backgroundColor: customRed),
+                );
+                return child!;
+              },
+            ),
           ),
-          builder: (context, child) {
-            resolved = DynamicPillTheme.resolve(
-              context,
-              const DynamicPillTheme(backgroundColor: Colors.red),
-            );
-            return child!;
-          },
-          home: const SizedBox(),
+          home: const SizedBox.expand(),
         ),
       );
 
-      expect(resolved!.backgroundColor, Colors.red);
+      expect(resolved!.backgroundColor, customRed);
       expect(resolved!.compactBorderRadius, 12.0);
       expect(resolved!.elevation, 4.0);
     });
@@ -422,14 +451,16 @@ void main() {
       addTearDown(tester.view.reset);
 
       await tester.pumpWidget(
-        MaterialApp(
+        WidgetsApp(
+          color: const Color(0xFF000000),
+          pageRouteBuilder: testRouteBuilder,
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(
               textScaler: const TextScaler.linear(2.0),
             ),
             child: DynamicPillScope(child: child!),
           ),
-          home: const Scaffold(body: SizedBox()),
+          home: const SizedBox.expand(),
         ),
       );
 
@@ -455,15 +486,15 @@ void main() {
     testWidgets('narrow 100px parent scope renders without overflow',
         (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: SizedBox(
-                width: 100,
-                height: 200,
-                child: DynamicPillScope(
-                  child: const SizedBox.expand(),
-                ),
+        WidgetsApp(
+          color: const Color(0xFF000000),
+          pageRouteBuilder: testRouteBuilder,
+          home: Center(
+            child: SizedBox(
+              width: 100,
+              height: 200,
+              child: DynamicPillScope(
+                child: const SizedBox.expand(),
               ),
             ),
           ),
@@ -480,7 +511,7 @@ void main() {
     testWidgets('mid-exit re-show preserves opacity instead of snapping to 0',
         (tester) async {
       await tester.pumpWidget(
-        wrapWithScope(home: const Scaffold(body: SizedBox())),
+        wrapWithScope(home: const SizedBox.expand()),
       );
 
       DynamicPill.info('First', duration: null);
@@ -508,7 +539,7 @@ void main() {
         'replacing expanded pill with compact pill animates collapse smoothly',
         (tester) async {
       await tester.pumpWidget(
-        wrapWithScope(home: const Scaffold(body: SizedBox())),
+        wrapWithScope(home: const SizedBox.expand()),
       );
 
       DynamicPill.show(
@@ -526,7 +557,6 @@ void main() {
 
       DynamicPill.info('Now compact', duration: null);
       await tester.pump();
-      // Still animating out cleanly on early frames instead of popping away.
       expect(find.text('Details'), findsOneWidget);
 
       await tester.pump(const Duration(milliseconds: 500));
