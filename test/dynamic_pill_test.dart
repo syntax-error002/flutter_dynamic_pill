@@ -15,7 +15,7 @@ void main() {
   ) {
     return PageRouteBuilder<T>(
       settings: settings,
-      pageBuilder: (context, _, __) => builder(context),
+      pageBuilder: (context, anim1, anim2) => builder(context),
     );
   }
 
@@ -624,7 +624,8 @@ void main() {
                 onTap: () {
                   Navigator.of(context).push(
                     PageRouteBuilder<void>(
-                      pageBuilder: (_, __, ___) => const DynamicPillScope(
+                      pageBuilder: (routeContext, anim1, anim2) =>
+                          const DynamicPillScope(
                         child: Center(child: Text('Inner')),
                       ),
                     ),

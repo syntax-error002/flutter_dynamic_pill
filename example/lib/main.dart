@@ -38,7 +38,6 @@ class _DynamicPillShowcaseAppState extends State<DynamicPillShowcaseApp> {
       theme: ThemeData(
         brightness: isDarkPage ? Brightness.dark : Brightness.light,
         colorSchemeSeed: const Color(0xFF2563EB),
-        useMaterial3: true,
       ),
       builder: (context, child) {
         return DynamicPillScope(
@@ -386,15 +385,15 @@ class ShowcaseHomePage extends StatelessWidget {
                     const SizedBox(height: 10),
                     SegmentedButton<DynamicPillQueueMode>(
                       segments: const [
-                        ButtonSegment(
+                        ButtonSegment<DynamicPillQueueMode>(
                           value: DynamicPillQueueMode.replace,
                           label: Text('Replace'),
                         ),
-                        ButtonSegment(
+                        ButtonSegment<DynamicPillQueueMode>(
                           value: DynamicPillQueueMode.enqueue,
                           label: Text('Enqueue'),
                         ),
-                        ButtonSegment(
+                        ButtonSegment<DynamicPillQueueMode>(
                           value: DynamicPillQueueMode.stack,
                           label: Text('Stack'),
                         ),

@@ -20,7 +20,10 @@ jobs:
           (cd example && flutter pub get)
       - name: Check formatting
         run: dart format --output=none --set-exit-if-changed lib test example/lib
-      - name: Analyze package and example
-        run: dart analyze --fatal-infos
+      - name: Analyze package
+        run: dart analyze --fatal-infos lib test
+      - name: Analyze example
+        working-directory: example
+        run: flutter analyze
       - name: Run tests
         run: flutter test
