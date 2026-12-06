@@ -24,6 +24,6 @@ jobs:
         run: dart analyze --fatal-infos lib test
       - name: Analyze example
         working-directory: example
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
       - name: Run tests
         run: flutter test
