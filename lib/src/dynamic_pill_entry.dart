@@ -24,6 +24,27 @@ enum DynamicPillTone {
   loading,
 }
 
+/// Controls how incoming pills interact with an already visible pill.
+enum DynamicPillQueueMode {
+  /// Immediately morphs the active pill to the newest entry.
+  replace,
+
+  /// Queues incoming entries FIFO and shows each after the current pill
+  /// dismisses.
+  enqueue,
+
+  /// Queues incoming entries FIFO while rendering peeking stacked pills
+  /// behind the active foreground pill.
+  stack,
+}
+
+/// Signature for building custom compact content inside a dynamic pill.
+typedef DynamicPillContentBuilder = Widget Function(
+  BuildContext context,
+  DynamicPillEntry entry,
+  bool isExpanded,
+);
+
 /// Immutable configuration describing the content and behavior of a dynamic
 /// pill presentation.
 @immutable
@@ -47,6 +68,9 @@ class DynamicPillEntry {
     this.dismissOnAction = true,
     this.expandedChild,
     this.initiallyExpanded = false,
+    this.customBuilder,
+    this.showCountdown = false,
+    this.queueMode,
     this.duration = defaultDuration,
     this.dismissible,
     this.haptics = true,
@@ -60,7 +84,8 @@ class DynamicPillEntry {
   /// Default auto-dismiss duration for transient pill entries.
   static const Duration defaultDuration = Duration(seconds: 3);
 
-  /// Optional identifier used to match or replace specific pill entries.
+  /// Optional identifier used to match, update in-place, or dismiss specific
+  /// pill entries.
   final String? id;
 
   /// Semantic tone determining default leading icon and accent tint.
@@ -87,7 +112,7 @@ class DynamicPillEntry {
 
   /// Optional stream emitting progress values in `[0.0, 1.0]`.
   ///
-  /// Values outside `[0.0, 1.0]` are clamped safely by [DynamicPillController].
+  /// Values outside `[0.0, 1.0]` are clamped safely by `DynamicPillController`.
   final Stream<double>? progressStream;
 
   /// Optional short label for an inline action button inside the pill.
@@ -105,6 +130,18 @@ class DynamicPillEntry {
   /// Whether the pill opens directly in its expanded state when
   /// [expandedChild] is provided.
   final bool initiallyExpanded;
+
+  /// Optional builder replacing the default compact row inside the pill while
+  /// retaining spring animations, gestures, theme surface, and [expandedChild].
+  final DynamicPillContentBuilder? customBuilder;
+
+  /// Whether to render a subtle auto-dismiss countdown indicator when
+  /// [duration] is non-null and [tone] is not [DynamicPillTone.loading].
+  final bool showCountdown;
+
+  /// Optional per-entry queue override controlling how this entry interacts
+  /// with an already visible pill.
+  final DynamicPillQueueMode? queueMode;
 
   /// How long the pill remains visible before auto-dismissing.
   ///
@@ -135,11 +172,14 @@ class DynamicPillEntry {
   /// Returns a copy of this entry with the specified fields replaced.
   ///
   /// Pass [clearProgress] as `true` to reset [progress] back to `null`.
+  /// Pass [clearDuration] as `true` to reset [duration] back to `null`.
+  /// Pass [clearSubtitle] as `true` to reset [subtitle] back to `null`.
   DynamicPillEntry copyWith({
     String? id,
     DynamicPillTone? tone,
     String? title,
     String? subtitle,
+    bool clearSubtitle = false,
     Widget? leading,
     Widget? trailing,
     double? progress,
@@ -150,6 +190,9 @@ class DynamicPillEntry {
     bool? dismissOnAction,
     Widget? expandedChild,
     bool? initiallyExpanded,
+    DynamicPillContentBuilder? customBuilder,
+    bool? showCountdown,
+    DynamicPillQueueMode? queueMode,
     Duration? duration,
     bool clearDuration = false,
     bool? dismissible,
@@ -161,7 +204,7 @@ class DynamicPillEntry {
       id: id ?? this.id,
       tone: tone ?? this.tone,
       title: title ?? this.title,
-      subtitle: subtitle ?? this.subtitle,
+      subtitle: clearSubtitle ? null : (subtitle ?? this.subtitle),
       leading: leading ?? this.leading,
       trailing: trailing ?? this.trailing,
       progress: clearProgress ? null : (progress ?? this.progress),
@@ -171,6 +214,9 @@ class DynamicPillEntry {
       dismissOnAction: dismissOnAction ?? this.dismissOnAction,
       expandedChild: expandedChild ?? this.expandedChild,
       initiallyExpanded: initiallyExpanded ?? this.initiallyExpanded,
+      customBuilder: customBuilder ?? this.customBuilder,
+      showCountdown: showCountdown ?? this.showCountdown,
+      queueMode: queueMode ?? this.queueMode,
       duration: clearDuration ? null : (duration ?? this.duration),
       dismissible: dismissible ?? this.dismissible,
       haptics: haptics ?? this.haptics,

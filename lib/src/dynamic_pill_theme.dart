@@ -32,6 +32,7 @@ class DynamicPillTheme {
     double? compactMaxWidth,
     double? expandedMaxWidth,
     double? elevation,
+    double? backdropBlur,
     this.shadowColor,
     Duration? animationDuration,
     Curve? animationCurve,
@@ -45,6 +46,7 @@ class DynamicPillTheme {
         _compactMaxWidth = compactMaxWidth,
         _expandedMaxWidth = expandedMaxWidth,
         _elevation = elevation,
+        _backdropBlur = backdropBlur,
         _animationDuration = animationDuration,
         _animationCurve = animationCurve;
 
@@ -68,6 +70,7 @@ class DynamicPillTheme {
     compactMaxWidth: 340.0,
     expandedMaxWidth: 380.0,
     elevation: 18.0,
+    backdropBlur: 0.0,
     animationDuration: Duration(milliseconds: 420),
     animationCurve: Cubic(0.22, 1.0, 0.36, 1.0),
   );
@@ -92,9 +95,74 @@ class DynamicPillTheme {
     compactMaxWidth: 340.0,
     expandedMaxWidth: 380.0,
     elevation: 18.0,
+    backdropBlur: 0.0,
     animationDuration: Duration(milliseconds: 420),
     animationCurve: Cubic(0.22, 1.0, 0.36, 1.0),
   );
+
+  /// Translucent dark frosted-glass theme with backdrop blur.
+  static const DynamicPillTheme glass = DynamicPillTheme(
+    backgroundColor: Color(0xB811131A),
+    foregroundColor: Color(0xFFF8FAFC),
+    subtitleColor: Color(0xFFCBD5E1),
+    borderColor: Color(0x38FFFFFF),
+    neutralColor: Color(0xFFE2E8F0),
+    infoColor: Color(0xFF38BDF8),
+    successColor: Color(0xFF34D399),
+    warningColor: Color(0xFFFBBF24),
+    errorColor: Color(0xFFF87171),
+    loadingColor: Color(0xFF60A5FA),
+    shadowColor: Color(0x4D000000),
+    compactBorderRadius: 999.0,
+    expandedBorderRadius: 26.0,
+    compactPadding: EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
+    expandedPadding: EdgeInsets.all(16.0),
+    compactMaxWidth: 340.0,
+    expandedMaxWidth: 380.0,
+    elevation: 18.0,
+    backdropBlur: 20.0,
+    animationDuration: Duration(milliseconds: 420),
+    animationCurve: Cubic(0.22, 1.0, 0.36, 1.0),
+  );
+
+  /// Translucent light frosted-glass theme with backdrop blur.
+  static const DynamicPillTheme glassLight = DynamicPillTheme(
+    backgroundColor: Color(0xCCF8FAFC),
+    foregroundColor: Color(0xFF0F172A),
+    subtitleColor: Color(0xFF475569),
+    borderColor: Color(0x330F172A),
+    neutralColor: Color(0xFF334155),
+    infoColor: Color(0xFF0284C7),
+    successColor: Color(0xFF059669),
+    warningColor: Color(0xFFD97706),
+    errorColor: Color(0xFFDC2626),
+    loadingColor: Color(0xFF2563EB),
+    shadowColor: Color(0x260F172A),
+    compactBorderRadius: 999.0,
+    expandedBorderRadius: 26.0,
+    compactPadding: EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
+    expandedPadding: EdgeInsets.all(16.0),
+    compactMaxWidth: 340.0,
+    expandedMaxWidth: 380.0,
+    elevation: 18.0,
+    backdropBlur: 20.0,
+    animationDuration: Duration(milliseconds: 420),
+    animationCurve: Cubic(0.22, 1.0, 0.36, 1.0),
+  );
+
+  /// Returns [light] or [dark] (or [glassLight] / [glass] when
+  /// [frosted] is `true`) matching the platform's current brightness.
+  static DynamicPillTheme adaptive(
+    BuildContext context, {
+    bool frosted = false,
+  }) {
+    final platformBrightness = MediaQuery.platformBrightnessOf(context);
+    final isDark = platformBrightness == Brightness.dark;
+    if (frosted) {
+      return isDark ? glass : glassLight;
+    }
+    return isDark ? dark : light;
+  }
 
   /// Surface background color of the pill.
   final Color? backgroundColor;
@@ -133,6 +201,7 @@ class DynamicPillTheme {
   final double? _compactMaxWidth;
   final double? _expandedMaxWidth;
   final double? _elevation;
+  final double? _backdropBlur;
   final Duration? _animationDuration;
   final Curve? _animationCurve;
 
@@ -160,6 +229,11 @@ class DynamicPillTheme {
   /// Drop shadow elevation beneath the pill.
   double get elevation => _elevation ?? 18.0;
 
+  /// Gaussian backdrop blur sigma applied behind translucent pill surfaces.
+  ///
+  /// When `0.0` (the default), no `BackdropFilter` is created.
+  double get backdropBlur => _backdropBlur ?? 0.0;
+
   /// Shadow color used when [elevation] is non-zero.
   final Color? shadowColor;
 
@@ -179,6 +253,12 @@ class DynamicPillTheme {
 
   /// Optional custom [TextStyle] for the inline action button.
   final TextStyle? actionStyle;
+
+  /// Estimated brightness of this pill surface based on [backgroundColor].
+  Brightness get effectiveBrightness {
+    final bg = backgroundColor ?? dark.backgroundColor!;
+    return bg.computeLuminance() < 0.5 ? Brightness.dark : Brightness.light;
+  }
 
   /// Resolves the accent color for the given [tone].
   Color accentFor(DynamicPillTone tone) {
@@ -224,6 +304,7 @@ class DynamicPillTheme {
       compactMaxWidth: other._compactMaxWidth ?? _compactMaxWidth,
       expandedMaxWidth: other._expandedMaxWidth ?? _expandedMaxWidth,
       elevation: other._elevation ?? _elevation,
+      backdropBlur: other._backdropBlur ?? _backdropBlur,
       shadowColor: other.shadowColor ?? shadowColor,
       animationDuration: other._animationDuration ?? _animationDuration,
       animationCurve: other._animationCurve ?? _animationCurve,
@@ -252,6 +333,7 @@ class DynamicPillTheme {
     double? compactMaxWidth,
     double? expandedMaxWidth,
     double? elevation,
+    double? backdropBlur,
     Color? shadowColor,
     Duration? animationDuration,
     Curve? animationCurve,
@@ -277,6 +359,7 @@ class DynamicPillTheme {
       compactMaxWidth: compactMaxWidth ?? _compactMaxWidth,
       expandedMaxWidth: expandedMaxWidth ?? _expandedMaxWidth,
       elevation: elevation ?? _elevation,
+      backdropBlur: backdropBlur ?? _backdropBlur,
       shadowColor: shadowColor ?? this.shadowColor,
       animationDuration: animationDuration ?? _animationDuration,
       animationCurve: animationCurve ?? _animationCurve,
@@ -326,6 +409,7 @@ class DynamicPillTheme {
       expandedMaxWidth:
           lerpDouble(first.expandedMaxWidth, second.expandedMaxWidth, t),
       elevation: lerpDouble(first.elevation, second.elevation, t),
+      backdropBlur: lerpDouble(first.backdropBlur, second.backdropBlur, t),
       shadowColor: Color.lerp(first.shadowColor, second.shadowColor, t),
       animationDuration:
           t < 0.5 ? first.animationDuration : second.animationDuration,
@@ -339,7 +423,8 @@ class DynamicPillTheme {
 }
 
 /// Provides a [DynamicPillTheme] to descendant `DynamicPillScope` widgets
-/// without requiring Material or Cupertino theme dependencies.
+/// (and to custom widgets inside `expandedChild`) without requiring Material
+/// or Cupertino theme dependencies.
 class DynamicPillThemeScope extends InheritedWidget {
   /// Creates a [DynamicPillThemeScope].
   const DynamicPillThemeScope({
@@ -348,7 +433,8 @@ class DynamicPillThemeScope extends InheritedWidget {
     required super.child,
   });
 
-  /// Theme configuration inherited by descendant `DynamicPillScope`s.
+  /// Theme configuration inherited by descendant `DynamicPillScope`s and
+  /// expanded pill content.
   final DynamicPillTheme theme;
 
   /// Returns the nearest ancestor [DynamicPillTheme], or `null` if none exists.

@@ -1,11 +1,34 @@
 # dynamic_pill
 
 [![pub package](https://img.shields.io/pub/v/dynamic_pill.svg)](https://pub.dev/packages/dynamic_pill)
+[![pub points](https://img.shields.io/pub/points/dynamic_pill)](https://pub.dev/packages/dynamic_pill/score)
+[![CI](https://github.com/syntax-error002/flutter_dynamic_pill/actions/workflows/ci.yml/badge.svg)](https://github.com/syntax-error002/flutter_dynamic_pill/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/demo-live%20playground-2563EB.svg)](https://syntax-error002.github.io/flutter_dynamic_pill/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/syntax-error002/flutter_dynamic_pill/blob/main/LICENSE)
 
-A morphing status pill overlay for Flutter — loading spinners, live progress bars, async `Future` toasts, undo actions, and expandable cards in a single widget. Zero external dependencies, works on Android, iOS, Web, macOS, Windows, and Linux.
+Replace static `SnackBar`s, blocking loading dialogs, and scattered toast overlays with a **single spring-morphing Dynamic Island status pill** — supporting promise morphing (`Future`), live progress streams, frosted glass, FIFO/stacked queues, countdown timers, and expandable live-activity cards with **zero external dependencies**.
+
+Works across **Android, iOS, Web, macOS, Windows, and Linux**, and in **Material, Cupertino, and pure `WidgetsApp`** apps.
+
+**[Try the Live Interactive Web Demo →](https://syntax-error002.github.io/flutter_dynamic_pill/)**
 
 ![dynamic_pill demo](https://raw.githubusercontent.com/syntax-error002/flutter_dynamic_pill/main/screenshots/demo.gif)
+
+---
+
+## Why `dynamic_pill`?
+
+| Capability | `SnackBar` | Generic Toasts | `dynamic_pill` |
+|---|---|---|---|
+| Context-free global calls | No (`ScaffoldMessenger` key) | Sometimes | **Yes (`DynamicPill.success(...)`)** |
+| In-place `Future` morphing | No | Rare | **Yes (`run` / `runSafely`)** |
+| Live `Stream<double>` progress + `%` | No | No | **Yes (zero-jitter updates)** |
+| Expandable live-activity card | No | No | **Yes (`expandedChild` + `DynamicPillButton`)** |
+| Frosted glass (`BackdropFilter`) | No | Rare | **Yes (`glass` / `glassLight` / `adaptive`)** |
+| Queue & peeking stack mode | Basic FIFO | Queue only | **Replace, Enqueue, or Stack (`+N`)** |
+| External dependencies | Material only | Often 2–5 | **0 dependencies (`widgets.dart` only)** |
+
+---
 
 ## Install
 
@@ -13,18 +36,22 @@ A morphing status pill overlay for Flutter — loading spinners, live progress b
 flutter pub add dynamic_pill
 ```
 
-## Setup
+## Setup (1 wrapper, 0 `BuildContext` needed)
 
-Wrap your app once in `DynamicPillScope` inside `MaterialApp.builder`:
+Wrap your app once in `DynamicPillScope` inside `MaterialApp.builder` (or `CupertinoApp.builder` / `WidgetsApp.builder`):
 
 ```dart
 MaterialApp(
-  builder: (context, child) => DynamicPillScope(child: child!),
+  builder: (context, child) => DynamicPillScope(
+    queueMode: DynamicPillQueueMode.stack,
+    theme: DynamicPillTheme.glass, // or .dark, .light, .glassLight, .adaptive(context)
+    child: child!,
+  ),
   home: const HomePage(),
 );
 ```
 
-Then trigger pills from anywhere without `BuildContext`:
+Trigger pills from anywhere (controllers, blocs, repositories, services):
 
 ```dart
 DynamicPill.success('Saved', subtitle: 'Profile updated');
@@ -34,22 +61,9 @@ DynamicPill.success('Saved', subtitle: 'Profile updated');
 
 ## Recipes
 
-### Status pills
+### 1. Async `Future` Morphing (`run` / `runSafely`)
 
-```dart
-DynamicPill.info('AirPods Connected', subtitle: 'Battery 92%');
-DynamicPill.warning('Storage 88% full');
-DynamicPill.error(
-  'Payment declined',
-  subtitle: 'Card ending in 4242',
-  actionLabel: 'Retry',
-  onAction: retryPayment,
-);
-```
-
-### Async `Future` morphing (`DynamicPill.run`)
-
-Shows a loading pill while the `Future` runs, then morphs in-place to `success` or `error` (and ignores stale completions if another pill replaced it mid-flight):
+Show a loading pill while a `Future` runs, then morph in-place to `success` or `error` (automatically ignoring stale completions if another pill replaced it mid-flight):
 
 ```dart
 final count = await DynamicPill.run<int>(
@@ -57,55 +71,66 @@ final count = await DynamicPill.run<int>(
   () => api.syncNotes(),
   loadingSubtitle: 'Connecting to edge cache',
   onSuccess: (n) => 'Synced $n notes',
+  onSuccessSubtitle: (_) => 'All devices up to date',
   onError: (err) => 'Sync failed',
+);
+
+// Or use runSafely() when you want null returned on error without try/catch:
+final maybeCount = await DynamicPill.runSafely<int>(
+  'Syncing notes…',
+  () => api.syncNotes(),
+  errorTitle: 'Offline',
+  errorSubtitle: 'Changes saved locally',
 );
 ```
 
-### Live progress stream
+### 2. Live Progress Stream
 
-Pipe any `Stream<double>` (`0.0..1.0`) or update manually via `DynamicPill.updateProgress`:
+Pipe any `Stream<double>` (`0.0..1.0`) or call `DynamicPill.updateProgress(...)` without title jitter:
 
 ```dart
 DynamicPill.loading(
   'Uploading build.ipa',
+  id: 'ipa-upload',
   subtitle: 'Compressing bundle…',
   progress: 0.0,
   progressStream: uploadProgressStream,
 );
 
 // Or update imperatively:
-DynamicPill.updateProgress(0.65, subtitle: '65% uploaded');
+DynamicPill.updateProgress(0.65, subtitle: '65% uploaded • 14.2 MB/s');
 ```
 
-### Expandable card
+### 3. Expandable Live-Activity Card & Adaptive Buttons
 
-Attach `expandedChild` so users can tap the pill to expand (auto-dismiss pauses while expanded or hovered):
+Attach `expandedChild` so users can tap the pill to expand (auto-dismiss pauses while expanded or hovered). Use `DynamicPillButton.filled` / `DynamicPillButton.outlined` so buttons automatically match `dark`, `light`, `glass`, and `glassLight` themes:
 
 ```dart
 DynamicPill.show(
   DynamicPillEntry(
-    tone: DynamicPillTone.success,
-    title: 'Backup ready',
-    subtitle: 'notes-backup.zip • 1.4 MB',
-    duration: const Duration(seconds: 7),
+    tone: DynamicPillTone.info,
+    title: 'Rider arriving in 4 min',
+    subtitle: 'Tap to view order details',
+    duration: const Duration(seconds: 8),
+    showCountdown: true,
     expandedChild: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Snapshot encrypted with AES-256.'),
-        const SizedBox(height: 10),
+        const Text('Order #4829 • Artisan Coffee Co.'),
+        const SizedBox(height: 12),
         Row(
           children: [
             Expanded(
-              child: OutlinedButton(
-                onPressed: copyLink,
-                child: const Text('Copy Link'),
+              child: DynamicPillButton.outlined(
+                label: 'Call Rider',
+                onPressed: callRider,
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: FilledButton(
+              child: DynamicPillButton.filled(
+                label: 'Got it',
                 onPressed: DynamicPill.dismiss,
-                child: const Text('Done'),
               ),
             ),
           ],
@@ -116,16 +141,56 @@ DynamicPill.show(
 );
 ```
 
-Material buttons and text inside `expandedChild` automatically adapt to the pill's dark/light surface brightness.
+> **Note:** If you place Material widgets (e.g., `FilledButton`, `OutlinedButton`) inside `expandedChild`, wrap them in a `Theme` matching `DynamicPillThemeScope.maybeOf(context)?.effectiveBrightness`.
 
-### Undo toast
+### 4. Live Countdown Timer Pill
 
-Set `dismissOnAction: false` when the action button replaces the pill with a confirmation:
+```dart
+DynamicPill.timer(
+  'OTP verification code',
+  duration: const Duration(seconds: 30),
+  completedTitle: 'OTP expired',
+  completedTone: DynamicPillTone.warning,
+  actionLabel: 'Copy',
+  onAction: copyOtp,
+);
+```
+
+### 5. In-Place Updates by `id` & Stacked Queues
+
+```dart
+// Update an existing pill in-place (or queue entry) by id:
+DynamicPill.updateById(
+  'ipa-upload',
+  (current) => current.copyWith(subtitle: 'Finalizing signature…'),
+);
+
+// Dismiss a specific entry by id (active or queued):
+DynamicPill.dismiss(id: 'ipa-upload');
+```
+
+### 6. Custom Compact Layout (`customBuilder`)
+
+Build rich Dynamic Island layouts (such as a Now Playing capsule) while keeping spring entrance, frosted glass, swipe-to-dismiss, and `expandedChild`:
+
+```dart
+DynamicPill.show(
+  DynamicPillEntry(
+    title: 'Now Playing',
+    duration: null,
+    customBuilder: (context, entry, isExpanded) => MyNowPlayingRow(),
+    expandedChild: MyPlayerControls(),
+  ),
+);
+```
+
+### 7. Undo Toast with Countdown Bar
 
 ```dart
 DynamicPill.info(
   'Archived 3 messages',
   actionLabel: 'Undo',
+  showCountdown: true,
   dismissOnAction: false,
   onAction: () {
     restoreMessages();
@@ -143,9 +208,12 @@ DynamicPill.info(
 | Parameter | Default | Purpose |
 |---|---|---|
 | `alignment` | `Alignment.topCenter` | Viewport anchor (`Alignment.bottomCenter`, etc.) |
-| `theme` | `DynamicPillTheme.dark` | Visual theme (`DynamicPillTheme.light` or custom) |
+| `theme` | `DynamicPillTheme.dark` | `dark`, `light`, `glass`, `glassLight`, `adaptive(context)`, or custom |
+| `queueMode` | `DynamicPillQueueMode.replace` | `replace`, `enqueue` (FIFO), or `stack` (peeking cards + `+N` badge) |
+| `maxVisibleStack` | `2` | Maximum peeking cards behind the active pill in `stack` mode |
 | `margin` | `horizontal: 16, vertical: 12` | Outer margin inside safe area |
 | `useSafeArea` | `true` | Avoid notches, status bars, and home indicators |
+| `avoidKeyboard` | `true` | Automatically shift bottom-aligned pills above the keyboard |
 | `controller` | auto-created | Pass your own `DynamicPillController` for scoped/test use |
 | `registerAsGlobal` | `true` | Bind this scope to static `DynamicPill.*` calls |
 
@@ -153,23 +221,27 @@ DynamicPill.info(
 
 | Parameter | Default | Purpose |
 |---|---|---|
+| `id` | `null` | Identifier for in-place updates, deduplication, and targeted dismissal |
 | `tone` | `DynamicPillTone.neutral` | `neutral`, `info`, `success`, `warning`, `error`, `loading` |
 | `title` / `subtitle` | `required` / `null` | Primary text and optional secondary line |
 | `leading` / `trailing` | `null` | Override default icon/spinner or add trailing widget |
 | `progress` / `progressStream` | `null` | Determinate progress bar (`0.0..1.0`) + `%` chip |
 | `actionLabel` / `onAction` | `null` | Inline action button |
-| `expandedChild` | `null` | Widget revealed on tap |
+| `expandedChild` | `null` | Widget revealed smoothly on tap |
+| `customBuilder` | `null` | Custom builder for compact pill contents |
+| `showCountdown` | `false` | Render an auto-dismiss countdown progress bar |
+| `queueMode` | `null` | Per-entry override for `replace` / `enqueue` / `stack` |
 | `duration` | `3s` (`4s` error, `null` loading) | Auto-dismiss delay (`null` = persistent) |
 | `dismissible` | `false` loading, `true` others | Swipe up/down/sideways to dismiss |
 | `haptics` | `true` | Subtle mobile haptic feedback |
 
 ### `DynamicPillTheme`
 
-Can be passed to `DynamicPillScope(theme: ...)` or scoped to a subtree via `DynamicPillThemeScope(theme: ..., child: ...)`. Exposes `backgroundColor`, `foregroundColor`, `subtitleColor`, `borderColor`, `shadowColor`, per-tone accent colors (`infoColor`, `successColor`, `warningColor`, `errorColor`, `loadingColor`), `compactBorderRadius`, `expandedBorderRadius`, `compactMaxWidth`, `expandedMaxWidth`, `elevation`, `animationDuration`, `animationCurve`, and `titleStyle` / `subtitleStyle` / `actionStyle`.
+Includes `DynamicPillTheme.dark`, `DynamicPillTheme.light`, `DynamicPillTheme.glass`, `DynamicPillTheme.glassLight`, and `DynamicPillTheme.adaptive(context, frosted: ...)`, or customize via `DynamicPillThemeScope`. Exposes `backgroundColor`, `foregroundColor`, `subtitleColor`, `borderColor`, `shadowColor`, `backdropBlur`, per-tone accent colors (`neutralColor`, `infoColor`, `successColor`, `warningColor`, `errorColor`, `loadingColor`), `compactBorderRadius`, `expandedBorderRadius`, `compactMaxWidth`, `expandedMaxWidth`, `elevation`, `animationDuration`, `animationCurve`, and `titleStyle` / `subtitleStyle` / `actionStyle`.
 
 ## Example
 
-Run the interactive demo app in [`example/`](https://github.com/syntax-error002/flutter_dynamic_pill/tree/main/example):
+Run the interactive showcase in [`example/`](https://github.com/syntax-error002/flutter_dynamic_pill/tree/main/example):
 
 ```bash
 cd example

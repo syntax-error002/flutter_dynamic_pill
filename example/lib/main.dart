@@ -4,39 +4,54 @@ import 'package:dynamic_pill/dynamic_pill.dart';
 import 'package:flutter/material.dart';
 
 void main() {
-  runApp(const DynamicPillExampleApp());
+  runApp(const DynamicPillShowcaseApp());
 }
 
-class DynamicPillExampleApp extends StatefulWidget {
-  const DynamicPillExampleApp({super.key});
+enum PillThemePreset { dark, light, glassDark, glassLight }
+
+class DynamicPillShowcaseApp extends StatefulWidget {
+  const DynamicPillShowcaseApp({super.key});
 
   @override
-  State<DynamicPillExampleApp> createState() => _DynamicPillExampleAppState();
+  State<DynamicPillShowcaseApp> createState() => _DynamicPillShowcaseAppState();
 }
 
-class _DynamicPillExampleAppState extends State<DynamicPillExampleApp> {
+class _DynamicPillShowcaseAppState extends State<DynamicPillShowcaseApp> {
   Alignment _alignment = Alignment.topCenter;
-  bool _lightPill = false;
+  PillThemePreset _themePreset = PillThemePreset.dark;
+  DynamicPillQueueMode _queueMode = DynamicPillQueueMode.stack;
+
+  DynamicPillTheme get _resolvedPillTheme => switch (_themePreset) {
+        PillThemePreset.dark => DynamicPillTheme.dark,
+        PillThemePreset.light => DynamicPillTheme.light,
+        PillThemePreset.glassDark => DynamicPillTheme.glass,
+        PillThemePreset.glassLight => DynamicPillTheme.glassLight,
+      };
 
   @override
   Widget build(BuildContext context) {
+    final isDarkPage = _themePreset == PillThemePreset.glassDark;
+
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'dynamic_pill Demo',
+      title: 'dynamic_pill — Live Playground',
       theme: ThemeData(
+        brightness: isDarkPage ? Brightness.dark : Brightness.light,
         colorSchemeSeed: const Color(0xFF2563EB),
         useMaterial3: true,
       ),
       builder: (context, child) {
         return DynamicPillScope(
           alignment: _alignment,
-          theme: _lightPill ? DynamicPillTheme.light : DynamicPillTheme.dark,
+          theme: _resolvedPillTheme,
+          queueMode: _queueMode,
           child: child!,
         );
       },
-      home: DemoHomePage(
+      home: ShowcaseHomePage(
         isBottom: _alignment == Alignment.bottomCenter,
-        isLightPill: _lightPill,
+        themePreset: _themePreset,
+        queueMode: _queueMode,
         onTogglePosition: () {
           setState(() {
             _alignment = _alignment == Alignment.topCenter
@@ -44,73 +59,82 @@ class _DynamicPillExampleAppState extends State<DynamicPillExampleApp> {
                 : Alignment.topCenter;
           });
         },
-        onTogglePillTheme: () {
-          setState(() => _lightPill = !_lightPill);
+        onThemePresetChanged: (preset) {
+          setState(() => _themePreset = preset);
+        },
+        onQueueModeChanged: (mode) {
+          setState(() => _queueMode = mode);
         },
       ),
     );
   }
 }
 
-class DemoHomePage extends StatelessWidget {
-  const DemoHomePage({
+class ShowcaseHomePage extends StatelessWidget {
+  const ShowcaseHomePage({
     super.key,
     required this.isBottom,
-    required this.isLightPill,
+    required this.themePreset,
+    required this.queueMode,
     required this.onTogglePosition,
-    required this.onTogglePillTheme,
+    required this.onThemePresetChanged,
+    required this.onQueueModeChanged,
   });
 
   final bool isBottom;
-  final bool isLightPill;
+  final PillThemePreset themePreset;
+  final DynamicPillQueueMode queueMode;
   final VoidCallback onTogglePosition;
-  final VoidCallback onTogglePillTheme;
+  final ValueChanged<PillThemePreset> onThemePresetChanged;
+  final ValueChanged<DynamicPillQueueMode> onQueueModeChanged;
 
   Future<void> _runPromiseDemo({required bool shouldFail}) async {
-    try {
-      await DynamicPill.run<String>(
-        'Syncing workspace…',
-        () async {
-          await Future<void>.delayed(const Duration(seconds: 2));
-          if (shouldFail) {
-            throw Exception('Network timeout');
-          }
-          return '42 files synced';
-        },
-        onSuccess: (summary) => summary,
-        onError: (_) => 'Sync failed — Retry later',
-      );
-    } catch (_) {
-      // Handled visually by DynamicPill.run.
-    }
+    await DynamicPill.runSafely<String>(
+      'Syncing workspace…',
+      () async {
+        await Future<void>.delayed(const Duration(milliseconds: 1600));
+        if (shouldFail) {
+          throw Exception('Network timeout');
+        }
+        return '42 files synced';
+      },
+      loadingSubtitle: 'Connecting to edge cache',
+      onSuccess: (summary) => summary,
+      onSuccessSubtitle: (_) => 'All devices up to date',
+      onError: (_) => 'Sync failed',
+      onErrorSubtitle: (_) => 'Edge cache unreachable — retry later',
+    );
   }
 
   void _startStreamUpload() {
-    late StreamController<double> controller;
-    controller = StreamController<double>();
+    final controller = StreamController<double>();
+    const jobId = 'ipa-upload';
 
     DynamicPill.loading(
-      'Uploading build.ipa',
-      subtitle: 'Preparing bundle…',
+      'Uploading release build',
+      id: jobId,
+      subtitle: 'Preparing archive…',
       progress: 0.0,
       progressStream: controller.stream,
     );
 
     var step = 0;
-    Timer.periodic(const Duration(milliseconds: 180), (timer) {
+    Timer.periodic(const Duration(milliseconds: 150), (timer) {
       step++;
-      final progress = (step / 12).clamp(0.0, 1.0);
+      final progress = (step / 14).clamp(0.0, 1.0);
       controller.add(progress);
       DynamicPill.updateProgress(
         progress,
-        subtitle: '${(progress * 100).round()}% uploaded',
+        subtitle: '${(progress * 100).round()}% uploaded • 14.2 MB/s',
       );
-      if (step >= 12) {
+      if (step >= 14) {
         timer.cancel();
         controller.close();
         DynamicPill.success(
-          'Upload complete',
-          subtitle: 'Ready for review',
+          'Build uploaded',
+          id: jobId,
+          subtitle: 'Ready for TestFlight review',
+          showCountdown: true,
         );
       }
     });
@@ -121,58 +145,180 @@ class DemoHomePage extends StatelessWidget {
       DynamicPillEntry(
         tone: DynamicPillTone.info,
         title: 'Rider arriving in 4 min',
-        subtitle: 'Tap to view order details',
+        subtitle: 'Tap to inspect live order',
         duration: const Duration(seconds: 8),
-        expandedChild: Theme(
-          data: ThemeData(
-            brightness: isLightPill ? Brightness.light : Brightness.dark,
-            colorSchemeSeed: const Color(0xFF38BDF8),
-            useMaterial3: true,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Order #4829 • Artisan Coffee Co.',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                '2x Flat White, 1x Almond Croissant',
-                style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.tonal(
-                      onPressed: () {
-                        DynamicPill.info('Calling rider…');
-                      },
-                      child: const Text('Call Rider'),
-                    ),
+        showCountdown: true,
+        expandedChild: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Order #4829 • Artisan Coffee Co.',
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              '2x Flat White, 1x Almond Croissant',
+              style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: DynamicPillButton.outlined(
+                    label: 'Call Rider',
+                    icon: const Icon(Icons.phone_outlined),
+                    onPressed: () => DynamicPill.info('Dialing rider…'),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: DynamicPill.dismiss,
-                      child: const Text('Got it'),
-                    ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DynamicPillButton.filled(
+                    label: 'Got it',
+                    tone: DynamicPillTone.info,
+                    onPressed: DynamicPill.dismiss,
                   ),
-                ],
-              ),
-            ],
-          ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
   }
 
+  void _triggerTimerDemo() {
+    DynamicPill.timer(
+      'OTP verification code',
+      duration: const Duration(seconds: 12),
+      completedTitle: 'OTP expired',
+      completedSubtitle: 'Request a new code',
+      completedTone: DynamicPillTone.warning,
+      actionLabel: 'Copy',
+      onAction: () => DynamicPill.success('Copied 482-910'),
+    );
+  }
+
+  void _triggerNowPlayingPill() {
+    DynamicPill.show(
+      DynamicPillEntry(
+        tone: DynamicPillTone.neutral,
+        title: 'Now Playing',
+        duration: null,
+        customBuilder: (context, entry, isExpanded) {
+          final theme = DynamicPillThemeScope.maybeOf(context)!;
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF6366F1), Color(0xFFEC4899)],
+                  ),
+                ),
+                child: const Icon(
+                  Icons.music_note_rounded,
+                  size: 16,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Midnight City',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      'M83 • Hurry Up, We\'re Dreaming',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: theme.subtitleColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Icon(
+                Icons.equalizer_rounded,
+                size: 18,
+                color: theme.accentFor(DynamicPillTone.info),
+              ),
+            ],
+          );
+        },
+        expandedChild: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Lossless Spatial Audio • 2:14 / 4:03',
+              style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: DynamicPillButton.outlined(
+                    label: 'Previous',
+                    onPressed: () {},
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DynamicPillButton.filled(
+                    label: 'Pause',
+                    tone: DynamicPillTone.neutral,
+                    onPressed: DynamicPill.dismiss,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _burstQueueDemo() {
+    DynamicPill.info(
+      'New PR review requested',
+      subtitle: '#418 • fix/morph-spring',
+      showCountdown: true,
+      duration: const Duration(seconds: 3),
+    );
+    DynamicPill.success(
+      'CI workflow passed',
+      subtitle: '24/24 widget tests green',
+      showCountdown: true,
+      duration: const Duration(seconds: 3),
+    );
+    DynamicPill.warning(
+      'Cache hit ratio dropped',
+      subtitle: 'Edge region ap-south-1',
+      showCountdown: true,
+      duration: const Duration(seconds: 3),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('dynamic_pill Showcase'),
+        title: const Text('dynamic_pill'),
         actions: [
           IconButton(
             tooltip: isBottom ? 'Pin to top' : 'Pin to bottom',
@@ -181,107 +327,204 @@ class DemoHomePage extends StatelessWidget {
               isBottom ? Icons.vertical_align_top : Icons.vertical_align_bottom,
             ),
           ),
-          IconButton(
-            tooltip: isLightPill ? 'Dark pill theme' : 'Light pill theme',
-            onPressed: onTogglePillTheme,
-            icon: Icon(isLightPill ? Icons.dark_mode : Icons.light_mode),
-          ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const Text(
-            'Tap any scenario below to watch the pill morph smoothly:',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 36),
             children: [
-              FilledButton.icon(
-                onPressed: () => DynamicPill.success(
-                  'Copied to clipboard',
-                  subtitle: 'https://pub.dev/packages/dynamic_pill',
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: scheme.outlineVariant.withValues(alpha: 0.5),
+                  ),
                 ),
-                icon: const Icon(Icons.check_circle_outline),
-                label: const Text('Success'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Surface & Queue Controls',
+                      style:
+                          TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: const Text('Dark'),
+                          selected: themePreset == PillThemePreset.dark,
+                          onSelected: (_) =>
+                              onThemePresetChanged(PillThemePreset.dark),
+                        ),
+                        ChoiceChip(
+                          label: const Text('Light'),
+                          selected: themePreset == PillThemePreset.light,
+                          onSelected: (_) =>
+                              onThemePresetChanged(PillThemePreset.light),
+                        ),
+                        ChoiceChip(
+                          label: const Text('Glass Dark'),
+                          selected: themePreset == PillThemePreset.glassDark,
+                          onSelected: (_) =>
+                              onThemePresetChanged(PillThemePreset.glassDark),
+                        ),
+                        ChoiceChip(
+                          label: const Text('Glass Light'),
+                          selected: themePreset == PillThemePreset.glassLight,
+                          onSelected: (_) =>
+                              onThemePresetChanged(PillThemePreset.glassLight),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    SegmentedButton<DynamicPillQueueMode>(
+                      segments: const [
+                        ButtonSegment(
+                          value: DynamicPillQueueMode.replace,
+                          label: Text('Replace'),
+                        ),
+                        ButtonSegment(
+                          value: DynamicPillQueueMode.enqueue,
+                          label: Text('Enqueue'),
+                        ),
+                        ButtonSegment(
+                          value: DynamicPillQueueMode.stack,
+                          label: Text('Stack'),
+                        ),
+                      ],
+                      selected: {queueMode},
+                      onSelectionChanged: (set) =>
+                          onQueueModeChanged(set.first),
+                    ),
+                  ],
+                ),
               ),
-              FilledButton.tonalIcon(
-                onPressed: () => DynamicPill.info(
-                  'AirPods Connected',
-                  subtitle: 'Battery 92%',
-                ),
-                icon: const Icon(Icons.info_outline),
-                label: const Text('Info'),
+              const SizedBox(height: 18),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  FilledButton.icon(
+                    onPressed: () => DynamicPill.success(
+                      'Copied to clipboard',
+                      subtitle: 'pub.dev/packages/dynamic_pill',
+                      showCountdown: true,
+                    ),
+                    icon: const Icon(Icons.check_circle_outline),
+                    label: const Text('Success'),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () => DynamicPill.info(
+                      'AirPods Connected',
+                      subtitle: 'Battery 92%',
+                      showCountdown: true,
+                    ),
+                    icon: const Icon(Icons.headphones),
+                    label: const Text('Info'),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () => DynamicPill.warning(
+                      'Low disk space',
+                      subtitle: '1.2 GB remaining',
+                      showCountdown: true,
+                    ),
+                    icon: const Icon(Icons.warning_amber_rounded),
+                    label: const Text('Warning'),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () => DynamicPill.error(
+                      'Payment declined',
+                      actionLabel: 'Retry',
+                      onAction: () => DynamicPill.success('Payment verified'),
+                    ),
+                    icon: const Icon(Icons.error_outline),
+                    label: const Text('Error + Action'),
+                  ),
+                ],
               ),
-              FilledButton.tonalIcon(
-                onPressed: () => DynamicPill.warning(
-                  'Low disk space',
-                  subtitle: '1.2 GB remaining',
+              const SizedBox(height: 18),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.sync),
+                      title: const Text('Promise Morph (Loading → Success)'),
+                      subtitle: const Text('DynamicPill.runSafely()'),
+                      onTap: () => _runPromiseDemo(shouldFail: false),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.cloud_off),
+                      title: const Text('Promise Morph (Loading → Error)'),
+                      subtitle: const Text('Zero try/catch boilerplate'),
+                      onTap: () => _runPromiseDemo(shouldFail: true),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.upload_file),
+                      title: const Text('Live Upload Progress Stream'),
+                      subtitle: const Text('Zero-jitter 60fps progress + %'),
+                      onTap: _startStreamUpload,
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.delivery_dining),
+                      title: const Text('Expandable Live Activity Card'),
+                      subtitle: const Text(
+                        'Tap to expand with auto-themed DynamicPillButtons',
+                      ),
+                      onTap: _showExpandableOrderCard,
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.timer_outlined),
+                      title: const Text('Live Countdown Timer Pill'),
+                      subtitle: const Text('DynamicPill.timer() with progress'),
+                      onTap: _triggerTimerDemo,
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.music_note_rounded),
+                      title: const Text('Custom Now Playing Island'),
+                      subtitle:
+                          const Text('Uses customBuilder + expandedChild'),
+                      onTap: _triggerNowPlayingPill,
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.layers_outlined),
+                      title: const Text('Burst 3 Queued Notifications'),
+                      subtitle: const Text('Try with Stack or Enqueue mode'),
+                      onTap: _burstQueueDemo,
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.delete_outline),
+                      title: const Text('Undo Action Toast + Countdown Bar'),
+                      subtitle: const Text('Hover or expand to pause timer'),
+                      onTap: () => DynamicPill.info(
+                        'Archived 3 messages',
+                        actionLabel: 'Undo',
+                        showCountdown: true,
+                        onAction: () =>
+                            DynamicPill.success('Restored 3 messages'),
+                        dismissOnAction: false,
+                      ),
+                    ),
+                  ],
                 ),
-                icon: const Icon(Icons.warning_amber_rounded),
-                label: const Text('Warning'),
-              ),
-              FilledButton.tonalIcon(
-                onPressed: () => DynamicPill.error(
-                  'Payment declined',
-                  actionLabel: 'Retry',
-                  onAction: () => DynamicPill.success('Payment verified'),
-                ),
-                icon: const Icon(Icons.error_outline),
-                label: const Text('Error + Action'),
               ),
             ],
           ),
-          const SizedBox(height: 24),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.sync),
-                  title: const Text('Promise Morph (Loading → Success)'),
-                  subtitle: const Text('Uses DynamicPill.run()'),
-                  onTap: () => _runPromiseDemo(shouldFail: false),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.cloud_off),
-                  title: const Text('Promise Morph (Loading → Error)'),
-                  subtitle: const Text('Automatic error handling'),
-                  onTap: () => _runPromiseDemo(shouldFail: true),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.upload_file),
-                  title: const Text('Live Upload Progress Stream'),
-                  subtitle: const Text('Determinate progress bar + stream'),
-                  onTap: _startStreamUpload,
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.delivery_dining),
-                  title: const Text('Expandable Live Activity Card'),
-                  subtitle: const Text('Tap the pill to expand & pause timer'),
-                  onTap: _showExpandableOrderCard,
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.delete_outline),
-                  title: const Text('Undo Action Toast'),
-                  subtitle: const Text('Instant inline undo pill'),
-                  onTap: () => DynamicPill.info(
-                    'Archived 3 messages',
-                    actionLabel: 'Undo',
-                    onAction: () => DynamicPill.success('Restored 3 messages'),
-                    dismissOnAction: false,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

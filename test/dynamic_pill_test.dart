@@ -24,6 +24,8 @@ void main() {
     DynamicPillController? controller,
     DynamicPillTheme? theme,
     AlignmentGeometry alignment = Alignment.topCenter,
+    DynamicPillQueueMode queueMode = DynamicPillQueueMode.replace,
+    bool avoidKeyboard = true,
   }) {
     return WidgetsApp(
       color: const Color(0xFF000000),
@@ -32,6 +34,8 @@ void main() {
         controller: controller,
         theme: theme,
         alignment: alignment,
+        queueMode: queueMode,
+        avoidKeyboard: avoidKeyboard,
         child: child!,
       ),
       home: home,
@@ -62,12 +66,15 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
+      expect(DynamicPill.isVisible, isTrue);
+      expect(DynamicPill.currentEntry?.title, 'Saved');
       expect(find.text('Saved'), findsOneWidget);
       expect(find.text('Profile updated'), findsOneWidget);
 
       await tester.pump(const Duration(seconds: 2));
       await tester.pump(const Duration(milliseconds: 400));
 
+      expect(DynamicPill.isVisible, isFalse);
       expect(find.text('Saved'), findsNothing);
     });
 
@@ -97,7 +104,7 @@ void main() {
     });
   });
 
-  group('DynamicPill.run (promise morphing)', () {
+  group('DynamicPill.run & runSafely (promise morphing)', () {
     testWidgets('morphs loading -> success and returns result', (tester) async {
       await tester.pumpWidget(
         wrapWithScope(home: const SizedBox.expand()),
@@ -108,6 +115,7 @@ void main() {
         'Uploading…',
         () => completer.future,
         onSuccess: (count) => 'Uploaded $count files',
+        onSuccessSubtitle: (count) => '$count/5 complete',
         resultDuration: const Duration(seconds: 2),
       );
 
@@ -122,6 +130,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       expect(find.text('Uploaded 5 files'), findsOneWidget);
+      expect(find.text('5/5 complete'), findsOneWidget);
 
       await tester.pump(const Duration(seconds: 2));
       await tester.pump(const Duration(milliseconds: 400));
@@ -154,6 +163,29 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
     });
 
+    testWidgets('runSafely catches errors and returns null', (tester) async {
+      await tester.pumpWidget(
+        wrapWithScope(home: const SizedBox.expand()),
+      );
+
+      final result = await DynamicPill.runSafely<String>(
+        'Fetching…',
+        () async => throw Exception('offline'),
+        errorTitle: 'Offline',
+        errorSubtitle: 'Check your connection',
+        resultDuration: const Duration(seconds: 2),
+      );
+
+      expect(result, isNull);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Offline'), findsOneWidget);
+      expect(find.text('Check your connection'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(milliseconds: 400));
+    });
+
     testWidgets('does not overwrite newer pill if replaced mid-flight',
         (tester) async {
       await tester.pumpWidget(
@@ -180,7 +212,7 @@ void main() {
     });
   });
 
-  group('Progress stream & expandable card', () {
+  group('Progress stream, countdown & expandable card', () {
     testWidgets('listens to progressStream and clamps values', (tester) async {
       final controller = DynamicPillController();
       addTearDown(controller.dispose);
@@ -195,8 +227,11 @@ void main() {
       final streamController = StreamController<double>();
       addTearDown(streamController.close);
 
-      controller.loading('Downloading',
-          progressStream: streamController.stream);
+      controller.loading(
+        'Downloading',
+        progress: 0.0,
+        progressStream: streamController.stream,
+      );
       await tester.pump();
 
       streamController.add(0.45);
@@ -206,6 +241,30 @@ void main() {
       streamController.add(1.8);
       await tester.pump();
       expect(controller.currentEntry?.progress, 1.0);
+    });
+
+    testWidgets('subtitle-only updateProgress does not swap title text widget',
+        (tester) async {
+      await tester.pumpWidget(
+        wrapWithScope(home: const SizedBox.expand()),
+      );
+
+      DynamicPill.loading(
+        'Uploading bundle',
+        progress: 0.1,
+        subtitle: 'Starting…',
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final titleElementBefore = tester.element(find.text('Uploading bundle'));
+
+      DynamicPill.updateProgress(0.5, subtitle: 'Halfway there');
+      await tester.pump();
+
+      final titleElementAfter = tester.element(find.text('Uploading bundle'));
+      expect(identical(titleElementBefore, titleElementAfter), isTrue);
+      expect(find.text('Halfway there'), findsOneWidget);
     });
 
     testWidgets('tapping pill toggles expandedChild and pauses auto-dismiss',
@@ -219,6 +278,7 @@ void main() {
           tone: DynamicPillTone.info,
           title: 'Rider arriving',
           duration: Duration(seconds: 2),
+          showCountdown: true,
           expandedChild: Text('Order #99 details'),
         ),
       );
@@ -230,6 +290,7 @@ void main() {
       await tester.tap(find.text('Rider arriving'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
+      expect(DynamicPill.isExpanded, isTrue);
       expect(find.text('Order #99 details'), findsOneWidget);
 
       // Should remain visible past initial 2s duration while expanded.
@@ -239,13 +300,131 @@ void main() {
       // Collapse again -> resumes timer and dismisses after remaining time.
       await tester.tap(find.text('Rider arriving'));
       await tester.pump();
+      expect(DynamicPill.isExpanded, isFalse);
       await tester.pump(const Duration(seconds: 3));
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Rider arriving'), findsNothing);
     });
+
+    testWidgets('DynamicPill.timer ticks and transitions on completion',
+        (tester) async {
+      await tester.pumpWidget(
+        wrapWithScope(home: const SizedBox.expand()),
+      );
+
+      DynamicPill.timer(
+        'OTP Expires',
+        duration: const Duration(seconds: 2),
+        completedTitle: 'OTP Expired',
+        completedDuration: const Duration(seconds: 1),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('OTP Expires'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('OTP Expired'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('OTP Expired'), findsNothing);
+    });
   });
 
-  group('Actions, swipe dismissal & theme', () {
+  group('Entry IDs, queues & stacking', () {
+    testWidgets('matching entry id updates in place and dismiss(id) targets id',
+        (tester) async {
+      await tester.pumpWidget(
+        wrapWithScope(home: const SizedBox.expand()),
+      );
+
+      DynamicPill.show(
+        const DynamicPillEntry(
+          id: 'sync-job',
+          tone: DynamicPillTone.info,
+          title: 'Syncing',
+          duration: null,
+          expandedChild: Text('Details'),
+          initiallyExpanded: true,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(DynamicPill.isExpanded, isTrue);
+
+      DynamicPill.show(
+        const DynamicPillEntry(
+          id: 'sync-job',
+          tone: DynamicPillTone.success,
+          title: 'Synced',
+          duration: null,
+          expandedChild: Text('Details'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Synced'), findsOneWidget);
+      expect(DynamicPill.isExpanded, isTrue);
+
+      final updated = DynamicPill.updateById(
+        'sync-job',
+        (current) => current.copyWith(subtitle: 'All 12 items up to date'),
+      );
+      expect(updated, isTrue);
+      await tester.pump();
+      expect(find.text('All 12 items up to date'), findsOneWidget);
+
+      // Dismissing unrelated id is a no-op.
+      DynamicPill.dismiss(id: 'other-id');
+      await tester.pump();
+      expect(DynamicPill.isVisible, isTrue);
+
+      // Dismissing matching id hides the pill.
+      DynamicPill.dismiss(id: 'sync-job');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(DynamicPill.isVisible, isFalse);
+    });
+
+    testWidgets('enqueue and stack modes queue entries FIFO and show +N badge',
+        (tester) async {
+      await tester.pumpWidget(
+        wrapWithScope(
+          queueMode: DynamicPillQueueMode.stack,
+          home: const SizedBox.expand(),
+        ),
+      );
+
+      DynamicPill.info('First', duration: const Duration(seconds: 1));
+      DynamicPill.success('Second', duration: const Duration(seconds: 1));
+      DynamicPill.warning('Third', duration: const Duration(seconds: 1));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('First'), findsOneWidget);
+      expect(find.text('+2'), findsOneWidget);
+      expect(DynamicPill.queueCount, 2);
+
+      // First expires -> Second promotes.
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(find.text('Second'), findsOneWidget);
+      expect(find.text('+1'), findsOneWidget);
+
+      // Clear remaining queue and dismiss all.
+      DynamicPill.clearQueue();
+      await tester.pump();
+      expect(DynamicPill.queueCount, 0);
+
+      DynamicPill.dismissAll();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(DynamicPill.isVisible, isFalse);
+    });
+  });
+
+  group('Actions, swipe dismissal, glass theme & buttons', () {
     testWidgets('inline action button fires callback and dismisses by default',
         (tester) async {
       var undone = false;
@@ -269,7 +448,7 @@ void main() {
       expect(find.text('Item deleted'), findsNothing);
     });
 
-    testWidgets('swipe up dismisses top-aligned dismissible pill',
+    testWidgets('swipe up dismisses top-aligned dismissible pill smoothly',
         (tester) async {
       var dismissed = false;
       await tester.pumpWidget(
@@ -316,14 +495,78 @@ void main() {
       expect(find.text('Processing payment'), findsOneWidget);
     });
 
-    test('DynamicPillTheme.lerp interpolates smoothly', () {
+    testWidgets('DynamicPillTheme.glass applies BackdropFilter blur',
+        (tester) async {
+      await tester.pumpWidget(
+        wrapWithScope(
+          theme: DynamicPillTheme.glass,
+          home: const SizedBox.expand(),
+        ),
+      );
+
+      DynamicPill.info('Frosted glass', duration: null);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.byType(BackdropFilter), findsOneWidget);
+    });
+
+    testWidgets('DynamicPillButton and customBuilder render inside theme scope',
+        (tester) async {
+      var filledTapped = false;
+      var outlinedTapped = false;
+
+      await tester.pumpWidget(
+        wrapWithScope(
+          theme: DynamicPillTheme.light,
+          home: const SizedBox.expand(),
+        ),
+      );
+
+      DynamicPill.show(
+        DynamicPillEntry(
+          tone: DynamicPillTone.info,
+          title: 'Ignored title',
+          initiallyExpanded: true,
+          duration: null,
+          customBuilder: (_, entry, isExpanded) =>
+              Text('Custom:${entry.tone.name}:$isExpanded'),
+          expandedChild: Row(
+            children: [
+              DynamicPillButton.outlined(
+                label: 'Later',
+                onPressed: () => outlinedTapped = true,
+              ),
+              const SizedBox(width: 8),
+              DynamicPillButton.filled(
+                label: 'Confirm',
+                onPressed: () => filledTapped = true,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('Custom:info:true'), findsOneWidget);
+      await tester.tap(find.text('Later'));
+      await tester.tap(find.text('Confirm'));
+      expect(outlinedTapped, isTrue);
+      expect(filledTapped, isTrue);
+    });
+
+    test('DynamicPillTheme.lerp interpolates smoothly including backdropBlur',
+        () {
       final mid = DynamicPillTheme.lerp(
         DynamicPillTheme.dark,
-        DynamicPillTheme.light,
+        DynamicPillTheme.glass,
         0.5,
       );
       expect(mid.backgroundColor, isNotNull);
       expect(mid.foregroundColor, isNotNull);
+      expect(mid.backdropBlur, closeTo(10.0, 0.01));
     });
   });
 
@@ -501,11 +744,60 @@ void main() {
         ),
       );
 
-      DynamicPill.info('Hi', duration: null);
+      DynamicPill.info(
+        'Very long title in narrow container',
+        actionLabel: 'Undo',
+        onAction: () {},
+        duration: null,
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('bottom-aligned pill shifts up above keyboard viewInsets',
+        (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        wrapWithScope(
+          alignment: Alignment.bottomCenter,
+          home: const SizedBox.expand(),
+        ),
+      );
+
+      DynamicPill.info('Above keyboard', duration: null);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final rect = tester.getRect(find.text('Above keyboard'));
+      expect(rect.bottom, lessThan(500));
+    });
+
+    testWidgets('reduce motion snaps entrance without exceptions',
+        (tester) async {
+      await tester.pumpWidget(
+        WidgetsApp(
+          color: const Color(0xFF000000),
+          pageRouteBuilder: testRouteBuilder,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: DynamicPillScope(child: child!),
+          ),
+          home: const SizedBox.expand(),
+        ),
+      );
+
+      DynamicPill.success('Instant', duration: null);
+      await tester.pump();
+      expect(find.text('Instant'), findsOneWidget);
+      DynamicPill.dismiss();
+      await tester.pump();
+      expect(find.text('Instant'), findsNothing);
     });
 
     testWidgets('mid-exit re-show preserves opacity instead of snapping to 0',
