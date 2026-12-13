@@ -299,7 +299,7 @@ class DynamicPillController extends ChangeNotifier {
     Widget? expandedChild,
     bool showCountdown = false,
     DynamicPillQueueMode? queueMode,
-    Duration? duration = const Duration(seconds: 4),
+    Duration? duration = DynamicPillEntry.errorDuration,
     bool haptics = true,
   }) {
     show(
@@ -1031,7 +1031,7 @@ abstract final class DynamicPill {
     Widget? expandedChild,
     bool showCountdown = false,
     DynamicPillQueueMode? queueMode,
-    Duration? duration = const Duration(seconds: 4),
+    Duration? duration = DynamicPillEntry.errorDuration,
     bool haptics = true,
     DynamicPillController? controller,
   }) =>

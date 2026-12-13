@@ -254,6 +254,18 @@ class DynamicPillTheme {
   /// Optional custom [TextStyle] for the inline action button.
   final TextStyle? actionStyle;
 
+  /// Returns the fully resolved pill theme for widgets rendered inside a
+  /// pill (for example `expandedChild` or `customBuilder` content), or
+  /// [dark] when there is no enclosing [DynamicPillThemeScope].
+  ///
+  /// ```dart
+  /// Text('2x Flat White', style: TextStyle(
+  ///   color: DynamicPillTheme.of(context).subtitleColor,
+  /// ));
+  /// ```
+  static DynamicPillTheme of(BuildContext context) =>
+      dark.merge(DynamicPillThemeScope.maybeOf(context));
+
   /// Estimated brightness of this pill surface based on [backgroundColor].
   Brightness get effectiveBrightness {
     final bg = backgroundColor ?? dark.backgroundColor!;

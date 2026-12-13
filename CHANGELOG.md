@@ -1,4 +1,29 @@
-## 0.2.1
+## 0.3.0
+
+### Behavior changes
+
+* Compact pills now hug their content instead of always stretching to `compactMaxWidth`. Pills with a progress or countdown bar keep a wider minimum so the bar stays readable. `customBuilder` pills keep the full compact width.
+* A `DynamicPillEntry` built without a `duration` now picks it from its `tone`: `loading` pills stay until updated or dismissed (as the docs always said), `error` pills stay 4 seconds, and others 3 seconds. Pass `duration` explicitly to keep the old behavior.
+* `resumeTimer()` no longer restarts the auto-dismiss timer while the pill is expanded.
+* `run()` / `runSafely()` without an `id` now tag their pill with an internal id (visible in `currentEntry.id`).
+
+### Accessibility
+
+* **Fixed:** screen readers read each pill's text twice and folded the inline action into the label. The pill now has one label, and the action is its own button. `DynamicPillButton` and the action button no longer announce their label twice.
+* Progress pills expose their percentage as the semantics value and keep the changing subtitle out of the live-region label, so screen readers are not flooded on every tick. The `+N` badge reads as "N more queued".
+
+### UI
+
+* The `showCountdown` bar hides while a pill is expanded (its timer is paused), removing the doubled line above the divider.
+* Updated pub.dev screenshots and the example app (starts in replace mode, theme-aware text colors in expanded cards).
+
+### Added
+
+* `DynamicPillTheme.of(context)` to read the resolved pill theme inside `expandedChild` and `customBuilder`.
+* `DynamicPillEntry.errorDuration`.
+
+### Fixes from the 0.2.x review
+
 
 * **Fixed:** a `timer()` pill queued behind another pill no longer counts down on, rewrites, or dismisses that pill. It starts ticking only once it is on screen, and its countdown no longer drifts when frames are dropped.
 * **Fixed:** `run()` / `runSafely()` no longer leave a never-ending loading pill in `enqueue`/`stack` mode, and still morph to success/error after the loading pill is updated in place by `id`.

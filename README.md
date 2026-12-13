@@ -146,7 +146,16 @@ DynamicPill.show(
 );
 ```
 
-> **Note:** If you place Material widgets (e.g., `FilledButton`, `OutlinedButton`) inside `expandedChild`, wrap them in a `Theme` matching `DynamicPillThemeScope.maybeOf(context)?.effectiveBrightness`.
+Read the active pill colors inside `expandedChild` or `customBuilder` with `DynamicPillTheme.of(context)`, so your own text stays readable on dark, light, and glass surfaces:
+
+```dart
+Text(
+  '2x Flat White, 1x Almond Croissant',
+  style: TextStyle(color: DynamicPillTheme.of(context).subtitleColor),
+)
+```
+
+> **Note:** If you place Material widgets (e.g., `FilledButton`, `OutlinedButton`) inside `expandedChild`, wrap them in a `Theme` matching `DynamicPillTheme.of(context).effectiveBrightness`.
 
 ### 4. Live Countdown Timer Pill
 
@@ -236,13 +245,51 @@ DynamicPill.info(
 | `customBuilder` | `null` | Custom builder for compact pill contents |
 | `showCountdown` | `false` | Render an auto-dismiss countdown progress bar |
 | `queueMode` | `null` | Per-entry override for `replace` / `enqueue` / `stack` |
-| `duration` | `3s` (`4s` error, `null` loading) | Auto-dismiss delay (`null` = persistent) |
+| `duration` | `3s`; `4s` for `error`; persistent for `loading` | Auto-dismiss delay (`null` = persistent) |
 | `dismissible` | `false` loading, `true` others | Swipe up/down/sideways to dismiss |
 | `haptics` | `true` | Subtle mobile haptic feedback |
 
 ### `DynamicPillTheme`
 
+Compact pills hug their content (between a small minimum and `compactMaxWidth`), and expanded cards grow to `expandedMaxWidth`. Pills built with `customBuilder` use the full compact width.
+
 Includes `DynamicPillTheme.dark`, `DynamicPillTheme.light`, `DynamicPillTheme.glass`, `DynamicPillTheme.glassLight`, and `DynamicPillTheme.adaptive(context, frosted: ...)`, or customize via `DynamicPillThemeScope`. Exposes `backgroundColor`, `foregroundColor`, `subtitleColor`, `borderColor`, `shadowColor`, `backdropBlur`, per-tone accent colors (`neutralColor`, `infoColor`, `successColor`, `warningColor`, `errorColor`, `loadingColor`), `compactBorderRadius`, `expandedBorderRadius`, `compactMaxWidth`, `expandedMaxWidth`, `elevation`, `animationDuration`, `animationCurve`, and `titleStyle` / `subtitleStyle` / `actionStyle`.
+
+## Accessibility
+
+* Each pill is a single live region: screen readers announce the title and subtitle once, and the inline action is its own focusable button.
+* Progress pills expose their percentage as the semantics value instead of re-announcing the changing subtitle on every update.
+* Dismissible pills expose a dismiss action to assistive technologies.
+* Honors **Reduce Motion** (`MediaQuery.disableAnimations`) and clamps very large text scales so the capsule stays legible.
+
+## Testing
+
+Give each test its own controller and keep it off the global facade, or reset the facade between tests:
+
+```dart
+testWidgets('shows a saved pill', (tester) async {
+  final controller = DynamicPillController();
+  addTearDown(controller.dispose);
+
+  await tester.pumpWidget(
+    MaterialApp(
+      builder: (context, child) => DynamicPillScope(
+        controller: controller,
+        registerAsGlobal: false,
+        child: child!,
+      ),
+      home: const SizedBox(),
+    ),
+  );
+
+  controller.success('Saved');
+  await tester.pump();
+  expect(find.text('Saved'), findsOneWidget);
+});
+
+// When your app code calls DynamicPill.* directly:
+tearDown(DynamicPill.reset);
+```
 
 ## Example
 

@@ -52,8 +52,10 @@ class DynamicPillEntry {
   /// Creates a [DynamicPillEntry].
   ///
   /// When [duration] is `null`, the pill remains visible until replaced or
-  /// dismissed manually. By default, non-loading tones auto-dismiss after
-  /// [defaultDuration] unless explicitly overridden.
+  /// dismissed manually. When [duration] is omitted it depends on [tone]:
+  /// [DynamicPillTone.loading] pills stay until updated or dismissed,
+  /// [DynamicPillTone.error] pills stay for [errorDuration], and every other
+  /// tone auto-dismisses after [defaultDuration].
   const DynamicPillEntry({
     required this.title,
     this.id,
@@ -71,18 +73,32 @@ class DynamicPillEntry {
     this.customBuilder,
     this.showCountdown = false,
     this.queueMode,
-    this.duration = defaultDuration,
+    Duration? duration = _toneDefault,
     this.dismissible,
     this.haptics = true,
     this.onTap,
     this.onDismissed,
-  }) : assert(
+  })  : duration = identical(duration, _toneDefault)
+            ? (tone == DynamicPillTone.loading
+                ? null
+                : tone == DynamicPillTone.error
+                    ? errorDuration
+                    : defaultDuration)
+            : duration,
+        assert(
           progress == null || (progress >= 0.0 && progress <= 1.0),
           'progress must be between 0.0 and 1.0 inclusive.',
         );
 
   /// Default auto-dismiss duration for transient pill entries.
   static const Duration defaultDuration = Duration(seconds: 3);
+
+  /// Default auto-dismiss duration for [DynamicPillTone.error] entries, a
+  /// little longer so failures can be read.
+  static const Duration errorDuration = Duration(seconds: 4);
+
+  // Marks an omitted `duration` so the default can depend on `tone`.
+  static const Duration _toneDefault = Duration(microseconds: -1);
 
   /// Optional identifier used to match, update in-place, or dismiss specific
   /// pill entries.

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dynamic_pill/dynamic_pill.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -1061,5 +1062,170 @@ void main() {
       expect(a.hashCode, b.hashCode);
       expect(a == DynamicPillTheme.dark, isFalse);
     });
+  });
+
+  group('UI/UX polish', () {
+    testWidgets('compact pill hugs short content instead of max width',
+        (tester) async {
+      await tester.pumpWidget(wrapWithScope(home: const SizedBox.expand()));
+      DynamicPill.success('Saved', duration: null);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      final short = tester.getSize(find.byType(DecoratedBox).first).width;
+
+      DynamicPill.success(
+        'A considerably longer confirmation title',
+        duration: null,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      final long = tester.getSize(find.byType(DecoratedBox).first).width;
+
+      expect(short, lessThan(DynamicPillTheme.dark.compactMaxWidth - 60));
+      expect(long, greaterThan(short));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('screen readers get one label and a separate action button',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(wrapWithScope(home: const SizedBox.expand()));
+      DynamicPill.info(
+        'Saved',
+        subtitle: 'Profile updated',
+        actionLabel: 'Undo',
+        onAction: () {},
+        duration: null,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(
+        find.bySemanticsLabel('Saved. Profile updated'),
+        findsOneWidget,
+      );
+      final undo = tester.getSemantics(find.text('Undo'));
+      expect(undo.label, 'Undo');
+      expect(undo.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      semantics.dispose();
+    });
+
+    testWidgets('progress pills keep volatile subtitles out of the label',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(wrapWithScope(home: const SizedBox.expand()));
+      DynamicPill.loading('Uploading',
+          subtitle: '12% • 4 MB/s', progress: 0.12);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      final node = tester.getSemantics(find.bySemanticsLabel('Uploading'));
+      expect(node.value, '12%');
+      semantics.dispose();
+    });
+
+    testWidgets('countdown bar hides while expanded', (tester) async {
+      await tester.pumpWidget(wrapWithScope(home: const SizedBox.expand()));
+      DynamicPill.show(
+        const DynamicPillEntry(
+          title: 'Card',
+          showCountdown: true,
+          expandedChild: SizedBox(height: 40),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(
+          find.byWidgetPredicate(
+              (w) => w.runtimeType.toString() == 'PillCountdownBar'),
+          findsOneWidget);
+
+      DynamicPill.expand();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(
+          find.byWidgetPredicate(
+              (w) => w.runtimeType.toString() == 'PillCountdownBar'),
+          findsNothing);
+    });
+
+    test('omitted duration depends on tone', () {
+      expect(
+        const DynamicPillEntry(title: 'x', tone: DynamicPillTone.loading)
+            .duration,
+        isNull,
+      );
+      expect(
+        const DynamicPillEntry(title: 'x', tone: DynamicPillTone.error)
+            .duration,
+        DynamicPillEntry.errorDuration,
+      );
+      expect(
+        const DynamicPillEntry(title: 'x').duration,
+        DynamicPillEntry.defaultDuration,
+      );
+      expect(
+        const DynamicPillEntry(
+          title: 'x',
+          tone: DynamicPillTone.loading,
+          duration: Duration(seconds: 1),
+        ).duration,
+        const Duration(seconds: 1),
+      );
+      expect(
+        const DynamicPillEntry(title: 'x', duration: null).duration,
+        isNull,
+      );
+    });
+
+    testWidgets('DynamicPillTheme.of resolves inside expanded content',
+        (tester) async {
+      DynamicPillTheme? seen;
+      await tester.pumpWidget(
+        wrapWithScope(
+          home: const SizedBox.expand(),
+          theme: DynamicPillTheme.light,
+        ),
+      );
+      DynamicPill.show(
+        DynamicPillEntry(
+          title: 'Card',
+          initiallyExpanded: true,
+          duration: null,
+          expandedChild: Builder(
+            builder: (context) {
+              seen = DynamicPillTheme.of(context);
+              return const SizedBox(height: 10);
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(seen?.backgroundColor, DynamicPillTheme.light.backgroundColor);
+    });
+  });
+
+  group('Action button sizing', () {
+    for (final title in ['Payment declined', 'A much longer title here']) {
+      testWidgets('action label is never truncated in a hugging pill: $title',
+          (tester) async {
+        await tester.pumpWidget(wrapWithScope(home: const SizedBox.expand()));
+        DynamicPill.error(
+          title,
+          actionLabel: 'Retry',
+          onAction: () {},
+          duration: null,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        final paragraph =
+            tester.renderObject<RenderParagraph>(find.text('Retry'));
+        expect(paragraph.didExceedMaxLines, isFalse);
+        expect(
+          paragraph.size.width,
+          closeTo(paragraph.getMaxIntrinsicWidth(double.infinity), 0.5),
+        );
+      });
+    }
   });
 }

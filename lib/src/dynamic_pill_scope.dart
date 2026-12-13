@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'dynamic_pill_controller.dart';
@@ -776,15 +777,25 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
     final showCountdownBar = entry.showCountdown &&
         entry.duration != null &&
         entry.tone != DynamicPillTone.loading &&
-        !hasProgressBar;
+        !hasProgressBar &&
+        !widget.isExpanded;
+    final hasBar = hasProgressBar || showCountdownBar;
+    final hasStableSubtitle = entry.subtitle != null &&
+        entry.subtitle!.isNotEmpty &&
+        entry.progress == null;
 
     return Semantics(
       container: true,
       liveRegion: true,
       onDismiss: entry.isDismissible ? widget.controller.dismiss : null,
-      label: entry.subtitle != null
-          ? '${entry.title}. ${entry.subtitle}'
-          : entry.title,
+      // Progress pills rewrite their subtitle many times per second; keep
+      // them out of the live-region label so screen readers announce the
+      // pill once instead of on every tick.
+      label:
+          hasStableSubtitle ? '${entry.title}. ${entry.subtitle}' : entry.title,
+      value: entry.progress != null
+          ? '${(entry.progress!.clamp(0.0, 1.0) * 100).round()}%'
+          : null,
       child: MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.35,
         child: DynamicPillThemeScope(
@@ -817,7 +828,15 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
                   final maxWidth = widget.availableWidth.isFinite
                       ? math.min(rawMaxWidth, widget.availableWidth)
                       : rawMaxWidth;
-                  final minWidth = math.min(140.0, maxWidth);
+                  // Bars look stubby on a very narrow capsule.
+                  final minWidth = math.min(hasBar ? 220.0 : 140.0, maxWidth);
+                  // Compact pills hug their content like a Dynamic Island
+                  // instead of always stretching to compactMaxWidth. Custom
+                  // builders are not measured: their content may not support
+                  // intrinsic sizing.
+                  final hugContent = expandT == 0.0 &&
+                      !widget.isExpanded &&
+                      entry.customBuilder == null;
                   final padding = EdgeInsetsGeometry.lerp(
                         theme.compactPadding,
                         theme.expandedPadding,
@@ -933,100 +952,111 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
                         duration: animDuration,
                         curve: theme.animationCurve,
                         alignment: Alignment.topCenter,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (entry.customBuilder != null)
-                              entry.customBuilder!(
-                                context,
-                                entry,
-                                widget.isExpanded,
-                              )
-                            else
-                              LayoutBuilder(
-                                builder: (context, rowConstraints) {
-                                  final row = _buildCompactHeaderRow(
-                                    entry: entry,
-                                    accent: accent,
-                                    subColor: subColor,
-                                    baseTitleStyle: baseTitleStyle,
-                                    baseSubtitleStyle: baseSubtitleStyle,
-                                    baseActionStyle: baseActionStyle,
-                                    showPercentBadge: showPercentBadge,
-                                    expandT: expandT,
-                                  );
-                                  if (rowConstraints.maxWidth.isFinite &&
-                                      rowConstraints.maxWidth < 160.0) {
-                                    return FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerLeft,
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          maxWidth: 160.0,
-                                        ),
-                                        child: row,
-                                      ),
+                        child: _MaybeIntrinsicWidth(
+                          enabled: hugContent,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (entry.customBuilder != null)
+                                entry.customBuilder!(
+                                  context,
+                                  entry,
+                                  widget.isExpanded,
+                                )
+                              else
+                                Builder(
+                                  builder: (context) {
+                                    final rowMaxWidth = maxWidth -
+                                        padding
+                                            .resolve(Directionality.maybeOf(
+                                                    context) ??
+                                                TextDirection.ltr)
+                                            .horizontal;
+                                    final row = _buildCompactHeaderRow(
+                                      entry: entry,
+                                      accent: accent,
+                                      subColor: subColor,
+                                      baseTitleStyle: baseTitleStyle,
+                                      baseSubtitleStyle: baseSubtitleStyle,
+                                      baseActionStyle: baseActionStyle,
+                                      showPercentBadge: showPercentBadge,
+                                      expandT: expandT,
+                                      rowMaxWidth: rowMaxWidth,
                                     );
-                                  }
-                                  return row;
-                                },
-                              ),
-                            if (hasProgressBar) ...[
-                              const SizedBox(height: 10.0),
-                              PillLinearProgress(
-                                value: entry.progress!,
-                                accent: accent,
-                                trackColor: borderColor,
-                              ),
-                            ],
-                            if (showCountdownBar) ...[
-                              const SizedBox(height: 8.0),
-                              PillCountdownBar(
-                                generation: widget.controller.timerEpoch,
-                                totalDuration: entry.duration!,
-                                remainingDuration:
-                                    widget.controller.remainingDuration ??
-                                        entry.duration!,
-                                isPaused: widget.controller.isPaused,
-                                accent: accent,
-                                trackColor: borderColor,
-                              ),
-                            ],
-                            if (activeExpandedChild != null &&
-                                (_expandController.value > 0.0 ||
-                                    widget.isExpanded))
-                              ClipRect(
-                                child: Align(
-                                  alignment: Alignment.topCenter,
-                                  heightFactor: expandT,
-                                  child: FadeTransition(
-                                    opacity: _expandedContentFade,
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        const SizedBox(height: 12.0),
-                                        Container(
-                                          height: 1.0,
-                                          color: borderColor,
-                                        ),
-                                        const SizedBox(height: 12.0),
-                                        ConstrainedBox(
-                                          constraints: BoxConstraints(
-                                            maxHeight: expandedMaxHeight,
+                                    if (rowMaxWidth < 160.0) {
+                                      return FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            maxWidth: 160.0,
                                           ),
-                                          child: SingleChildScrollView(
-                                            child: activeExpandedChild,
-                                          ),
+                                          child: row,
                                         ),
-                                      ],
+                                      );
+                                    }
+                                    return row;
+                                  },
+                                ),
+                              if (hasProgressBar) ...[
+                                const SizedBox(height: 10.0),
+                                _ZeroIntrinsicWidth(
+                                    child: PillLinearProgress(
+                                  value: entry.progress!,
+                                  accent: accent,
+                                  trackColor: borderColor,
+                                )),
+                              ],
+                              if (showCountdownBar) ...[
+                                const SizedBox(height: 8.0),
+                                _ZeroIntrinsicWidth(
+                                    child: PillCountdownBar(
+                                  generation: widget.controller.timerEpoch,
+                                  totalDuration: entry.duration!,
+                                  remainingDuration:
+                                      widget.controller.remainingDuration ??
+                                          entry.duration!,
+                                  isPaused: widget.controller.isPaused,
+                                  accent: accent,
+                                  trackColor: borderColor,
+                                )),
+                              ],
+                              if (activeExpandedChild != null &&
+                                  (_expandController.value > 0.0 ||
+                                      widget.isExpanded))
+                                ClipRect(
+                                  child: Align(
+                                    alignment: Alignment.topCenter,
+                                    heightFactor: expandT,
+                                    child: FadeTransition(
+                                      opacity: _expandedContentFade,
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          const SizedBox(height: 12.0),
+                                          Container(
+                                            height: 1.0,
+                                            color: borderColor,
+                                          ),
+                                          const SizedBox(height: 12.0),
+                                          ConstrainedBox(
+                                            constraints: BoxConstraints(
+                                              maxHeight: expandedMaxHeight,
+                                            ),
+                                            child: SingleChildScrollView(
+                                              child: activeExpandedChild,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -1049,6 +1079,7 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
     required TextStyle baseActionStyle,
     required bool showPercentBadge,
     required double expandT,
+    required double rowMaxWidth,
   }) {
     final leadingKey = entry.leading != null
         ? ValueKey<Object>(
@@ -1057,7 +1088,8 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
 
     final titleKey = ValueKey<String>('${entry.id ?? ''}|${entry.title}');
 
-    return Row(
+    return _NaturalWidthRow(
+        child: Row(
       mainAxisSize: widget.isExpanded ? MainAxisSize.max : MainAxisSize.min,
       children: [
         Flexible(
@@ -1087,7 +1119,9 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
         Flexible(
           flex: 3,
           fit: widget.isExpanded ? FlexFit.tight : FlexFit.loose,
-          child: Column(
+          // Title and subtitle are already in the pill's semantics label.
+          child: ExcludeSemantics(
+              child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1146,33 +1180,44 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
                 ),
               ],
             ],
-          ),
+          )),
         ),
         if (showPercentBadge) ...[
           const SizedBox(width: 8.0),
           Flexible(
             flex: 0,
-            child: ProgressPercentBadge(
-              progress: entry.progress!,
-              accent: accent,
+            // The percentage is exposed as the pill's semantics value.
+            child: ExcludeSemantics(
+              child: ProgressPercentBadge(
+                progress: entry.progress!,
+                accent: accent,
+              ),
             ),
           ),
         ],
         if (entry.actionLabel != null && entry.onAction != null) ...[
           const SizedBox(width: 8.0),
-          Flexible(
-            flex: 1,
-            fit: FlexFit.loose,
-            child: PillActionButton(
-              label: entry.actionLabel!,
-              accent: accent,
-              textStyle: baseActionStyle,
-              onPressed: () {
-                entry.onAction!();
-                if (entry.dismissOnAction) {
-                  widget.controller.dismiss();
-                }
-              },
+          // Natural width (so a hugging pill never squeezes it), capped to a
+          // share of the row so narrow screens ellipsize instead of
+          // overflowing.
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: math.max(48.0, rowMaxWidth * 0.36),
+            ),
+            // Own semantics node so screen readers can focus and activate it.
+            child: Semantics(
+              container: true,
+              child: PillActionButton(
+                label: entry.actionLabel!,
+                accent: accent,
+                textStyle: baseActionStyle,
+                onPressed: () {
+                  entry.onAction!();
+                  if (entry.dismissOnAction) {
+                    widget.controller.dismiss();
+                  }
+                },
+              ),
             ),
           ),
         ],
@@ -1180,9 +1225,13 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
           const SizedBox(width: 8.0),
           Flexible(
             flex: 0,
-            child: QueueCountBadge(
-              count: widget.queueCount,
-              accent: accent,
+            child: Semantics(
+              label: '${widget.queueCount} more queued',
+              excludeSemantics: true,
+              child: QueueCountBadge(
+                count: widget.queueCount,
+                accent: accent,
+              ),
             ),
           ),
         ],
@@ -1212,6 +1261,64 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
           ),
         ],
       ],
-    );
+    ));
+  }
+}
+
+/// Applies [IntrinsicWidth] only when [enabled], so the expanded card (whose
+/// arbitrary content may not support intrinsic sizing) is laid out normally.
+class _MaybeIntrinsicWidth extends StatelessWidget {
+  const _MaybeIntrinsicWidth({required this.enabled, required this.child});
+
+  final bool enabled;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      enabled ? IntrinsicWidth(child: child) : child;
+}
+
+/// Reports zero intrinsic width so a stretched bar takes the width of the
+/// text row above it instead of influencing it.
+class _ZeroIntrinsicWidth extends SingleChildRenderObjectWidget {
+  const _ZeroIntrinsicWidth({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderZeroIntrinsicWidth();
+}
+
+class _RenderZeroIntrinsicWidth extends RenderProxyBox {
+  @override
+  double computeMinIntrinsicWidth(double height) => 0.0;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => 0.0;
+}
+
+/// Reports the sum of its row's children as the row's natural width.
+///
+/// A [Row]'s own intrinsic width scales flexible children by their flex
+/// factors, which over-estimates how wide the pill needs to be. Summing the
+/// children gives the exact content width, while layout still lets flexible
+/// children shrink on narrow screens.
+class _NaturalWidthRow extends SingleChildRenderObjectWidget {
+  const _NaturalWidthRow({required Row super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderNaturalWidthRow();
+}
+
+class _RenderNaturalWidthRow extends RenderProxyBox {
+  @override
+  double computeMaxIntrinsicWidth(double height) {
+    final flex = child;
+    if (flex is! RenderFlex) return super.computeMaxIntrinsicWidth(height);
+    var total = 0.0;
+    for (final box in flex.getChildrenAsList()) {
+      total += box.getMaxIntrinsicWidth(height);
+    }
+    return total;
   }
 }

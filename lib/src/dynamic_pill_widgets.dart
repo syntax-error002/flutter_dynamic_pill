@@ -142,7 +142,9 @@ class _DynamicPillButtonState extends State<DynamicPillButton> {
                     const SizedBox(width: 6.0),
                   ],
                   Flexible(
-                    child: Text(
+                    // Already announced through the button's Semantics label.
+                    child: ExcludeSemantics(
+                        child: Text(
                       widget.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -153,7 +155,7 @@ class _DynamicPillButtonState extends State<DynamicPillButton> {
                         color: textColor,
                         decoration: TextDecoration.none,
                       ),
-                    ),
+                    )),
                   ),
                 ],
               ),
@@ -634,11 +636,13 @@ class _PillActionButtonState extends State<PillActionButton> {
             ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 110.0),
-              child: Text(
-                widget.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: widget.textStyle,
+              child: ExcludeSemantics(
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: widget.textStyle,
+                ),
               ),
             ),
           ),

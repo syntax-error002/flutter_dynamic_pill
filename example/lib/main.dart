@@ -19,7 +19,7 @@ class DynamicPillShowcaseApp extends StatefulWidget {
 class _DynamicPillShowcaseAppState extends State<DynamicPillShowcaseApp> {
   Alignment _alignment = Alignment.topCenter;
   PillThemePreset _themePreset = PillThemePreset.dark;
-  DynamicPillQueueMode _queueMode = DynamicPillQueueMode.stack;
+  DynamicPillQueueMode _queueMode = DynamicPillQueueMode.replace;
 
   DynamicPillTheme get _resolvedPillTheme => switch (_themePreset) {
         PillThemePreset.dark => DynamicPillTheme.dark,
@@ -158,10 +158,7 @@ class ShowcaseHomePage extends StatelessWidget {
               style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 4),
-            const Text(
-              '2x Flat White, 1x Almond Croissant',
-              style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-            ),
+            const _MutedText('2x Flat White, 1x Almond Croissant'),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -207,7 +204,7 @@ class ShowcaseHomePage extends StatelessWidget {
         title: 'Now Playing',
         duration: null,
         customBuilder: (context, entry, isExpanded) {
-          final theme = DynamicPillThemeScope.maybeOf(context)!;
+          final theme = DynamicPillTheme.of(context);
           return Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -265,10 +262,7 @@ class ShowcaseHomePage extends StatelessWidget {
         expandedChild: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Lossless Spatial Audio • 2:14 / 4:03',
-              style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-            ),
+            const _MutedText('Lossless Spatial Audio • 2:14 / 4:03'),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -527,6 +521,25 @@ class ShowcaseHomePage extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Secondary text that follows the active pill theme, so it stays readable
+/// on dark, light, and glass surfaces.
+class _MutedText extends StatelessWidget {
+  const _MutedText(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 12,
+        color: DynamicPillTheme.of(context).subtitleColor,
       ),
     );
   }
