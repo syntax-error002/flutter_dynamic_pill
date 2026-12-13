@@ -916,6 +916,10 @@ void main() {
 
       expect(controller.currentEntry!.tone, DynamicPillTone.success);
       expect(controller.currentEntry!.id, 'job');
+
+      // Let the success pill auto-dismiss so no timer outlives the test.
+      await tester.pump(const Duration(seconds: 4));
+      expect(controller.isVisible, isFalse);
     });
 
     testWidgets('timer() with zero duration and no completion shows nothing',
