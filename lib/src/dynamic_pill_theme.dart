@@ -52,24 +52,24 @@ class DynamicPillTheme {
 
   /// Default dark capsule theme inspired by modern island HUDs.
   static const DynamicPillTheme dark = DynamicPillTheme(
-    backgroundColor: Color(0xFF101116),
-    foregroundColor: Color(0xFFF8FAFC),
-    subtitleColor: Color(0xFF94A3B8),
-    borderColor: Color(0x22FFFFFF),
-    neutralColor: Color(0xFFE2E8F0),
-    infoColor: Color(0xFF38BDF8),
-    successColor: Color(0xFF34D399),
-    warningColor: Color(0xFFFBBF24),
-    errorColor: Color(0xFFF87171),
-    loadingColor: Color(0xFF60A5FA),
-    shadowColor: Color(0x5C000000),
+    backgroundColor: Color(0xFF0B0B0C),
+    foregroundColor: Color(0xFFF5F5F7),
+    subtitleColor: Color(0xFF98989F),
+    borderColor: Color(0x14FFFFFF),
+    neutralColor: Color(0xFFF5F5F7),
+    infoColor: Color(0xFF0A84FF),
+    successColor: Color(0xFF30D158),
+    warningColor: Color(0xFFFF9F0A),
+    errorColor: Color(0xFFFF453A),
+    loadingColor: Color(0xFF0A84FF),
+    shadowColor: Color(0x47000000),
     compactBorderRadius: 999.0,
-    expandedBorderRadius: 26.0,
-    compactPadding: EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
+    expandedBorderRadius: 24.0,
+    compactPadding: EdgeInsets.fromLTRB(10.0, 9.0, 14.0, 9.0),
     expandedPadding: EdgeInsets.all(16.0),
     compactMaxWidth: 340.0,
     expandedMaxWidth: 380.0,
-    elevation: 18.0,
+    elevation: 14.0,
     backdropBlur: 0.0,
     animationDuration: Duration(milliseconds: 420),
     animationCurve: Cubic(0.22, 1.0, 0.36, 1.0),
@@ -77,24 +77,24 @@ class DynamicPillTheme {
 
   /// Light surface capsule theme for apps preferring bright overlays.
   static const DynamicPillTheme light = DynamicPillTheme(
-    backgroundColor: Color(0xFFFDFEFE),
-    foregroundColor: Color(0xFF0F172A),
-    subtitleColor: Color(0xFF64748B),
-    borderColor: Color(0x180F172A),
-    neutralColor: Color(0xFF334155),
-    infoColor: Color(0xFF0284C7),
-    successColor: Color(0xFF059669),
-    warningColor: Color(0xFFD97706),
-    errorColor: Color(0xFFDC2626),
-    loadingColor: Color(0xFF2563EB),
-    shadowColor: Color(0x280F172A),
+    backgroundColor: Color(0xFFFFFFFF),
+    foregroundColor: Color(0xFF1D1D1F),
+    subtitleColor: Color(0xFF6E6E73),
+    borderColor: Color(0x14000000),
+    neutralColor: Color(0xFF1D1D1F),
+    infoColor: Color(0xFF0066CC),
+    successColor: Color(0xFF1F8A3B),
+    warningColor: Color(0xFFB25000),
+    errorColor: Color(0xFFD70015),
+    loadingColor: Color(0xFF0066CC),
+    shadowColor: Color(0x1F000000),
     compactBorderRadius: 999.0,
-    expandedBorderRadius: 26.0,
-    compactPadding: EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
+    expandedBorderRadius: 24.0,
+    compactPadding: EdgeInsets.fromLTRB(10.0, 9.0, 14.0, 9.0),
     expandedPadding: EdgeInsets.all(16.0),
     compactMaxWidth: 340.0,
     expandedMaxWidth: 380.0,
-    elevation: 18.0,
+    elevation: 14.0,
     backdropBlur: 0.0,
     animationDuration: Duration(milliseconds: 420),
     animationCurve: Cubic(0.22, 1.0, 0.36, 1.0),
@@ -102,24 +102,24 @@ class DynamicPillTheme {
 
   /// Translucent dark frosted-glass theme with backdrop blur.
   static const DynamicPillTheme glass = DynamicPillTheme(
-    backgroundColor: Color(0xB811131A),
-    foregroundColor: Color(0xFFF8FAFC),
-    subtitleColor: Color(0xFFCBD5E1),
-    borderColor: Color(0x38FFFFFF),
-    neutralColor: Color(0xFFE2E8F0),
-    infoColor: Color(0xFF38BDF8),
-    successColor: Color(0xFF34D399),
-    warningColor: Color(0xFFFBBF24),
-    errorColor: Color(0xFFF87171),
-    loadingColor: Color(0xFF60A5FA),
-    shadowColor: Color(0x4D000000),
+    backgroundColor: Color(0xA61C1C1E),
+    foregroundColor: Color(0xFFF5F5F7),
+    subtitleColor: Color(0xFFB4B4BA),
+    borderColor: Color(0x1FFFFFFF),
+    neutralColor: Color(0xFFF5F5F7),
+    infoColor: Color(0xFF0A84FF),
+    successColor: Color(0xFF30D158),
+    warningColor: Color(0xFFFF9F0A),
+    errorColor: Color(0xFFFF453A),
+    loadingColor: Color(0xFF0A84FF),
+    shadowColor: Color(0x40000000),
     compactBorderRadius: 999.0,
-    expandedBorderRadius: 26.0,
-    compactPadding: EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
+    expandedBorderRadius: 24.0,
+    compactPadding: EdgeInsets.fromLTRB(10.0, 9.0, 14.0, 9.0),
     expandedPadding: EdgeInsets.all(16.0),
     compactMaxWidth: 340.0,
     expandedMaxWidth: 380.0,
-    elevation: 18.0,
+    elevation: 14.0,
     backdropBlur: 20.0,
     animationDuration: Duration(milliseconds: 420),
     animationCurve: Cubic(0.22, 1.0, 0.36, 1.0),
@@ -127,24 +127,24 @@ class DynamicPillTheme {
 
   /// Translucent light frosted-glass theme with backdrop blur.
   static const DynamicPillTheme glassLight = DynamicPillTheme(
-    backgroundColor: Color(0xCCF8FAFC),
-    foregroundColor: Color(0xFF0F172A),
-    subtitleColor: Color(0xFF475569),
-    borderColor: Color(0x330F172A),
-    neutralColor: Color(0xFF334155),
-    infoColor: Color(0xFF0284C7),
-    successColor: Color(0xFF059669),
-    warningColor: Color(0xFFD97706),
-    errorColor: Color(0xFFDC2626),
-    loadingColor: Color(0xFF2563EB),
-    shadowColor: Color(0x260F172A),
+    backgroundColor: Color(0xBFFFFFFF),
+    foregroundColor: Color(0xFF1D1D1F),
+    subtitleColor: Color(0xFF5E5E63),
+    borderColor: Color(0x1A000000),
+    neutralColor: Color(0xFF1D1D1F),
+    infoColor: Color(0xFF0066CC),
+    successColor: Color(0xFF1F8A3B),
+    warningColor: Color(0xFFB25000),
+    errorColor: Color(0xFFD70015),
+    loadingColor: Color(0xFF0066CC),
+    shadowColor: Color(0x1A000000),
     compactBorderRadius: 999.0,
-    expandedBorderRadius: 26.0,
-    compactPadding: EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
+    expandedBorderRadius: 24.0,
+    compactPadding: EdgeInsets.fromLTRB(10.0, 9.0, 14.0, 9.0),
     expandedPadding: EdgeInsets.all(16.0),
     compactMaxWidth: 340.0,
     expandedMaxWidth: 380.0,
-    elevation: 18.0,
+    elevation: 14.0,
     backdropBlur: 20.0,
     animationDuration: Duration(milliseconds: 420),
     animationCurve: Cubic(0.22, 1.0, 0.36, 1.0),
@@ -209,12 +209,11 @@ class DynamicPillTheme {
   double get compactBorderRadius => _compactBorderRadius ?? 999.0;
 
   /// Corner radius when the pill is expanded with an `expandedChild`.
-  double get expandedBorderRadius => _expandedBorderRadius ?? 26.0;
+  double get expandedBorderRadius => _expandedBorderRadius ?? 24.0;
 
   /// Inner padding in compact state.
   EdgeInsetsGeometry get compactPadding =>
-      _compactPadding ??
-      const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0);
+      _compactPadding ?? const EdgeInsets.fromLTRB(10.0, 9.0, 14.0, 9.0);
 
   /// Inner padding in expanded state.
   EdgeInsetsGeometry get expandedPadding =>
@@ -227,7 +226,7 @@ class DynamicPillTheme {
   double get expandedMaxWidth => _expandedMaxWidth ?? 380.0;
 
   /// Drop shadow elevation beneath the pill.
-  double get elevation => _elevation ?? 18.0;
+  double get elevation => _elevation ?? 14.0;
 
   /// Gaussian backdrop blur sigma applied behind translucent pill surfaces.
   ///

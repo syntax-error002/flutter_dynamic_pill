@@ -14,6 +14,10 @@
 
 ### UI
 
+* **Cleaner, calmer visual design.** Removed the colored radial glow, the accent-tinted second shadow, gradient icon discs with outlines, and the glowing gradient progress bar. Pills now use a flat surface with one soft neutral shadow and a hairline border, iOS-style system accent colors (with darker accents on light surfaces for contrast), a flat 4px progress bar, plain tabular percentages, a neutral `+N` chip, and a borderless tonal action button.
+* Pills with a progress or countdown bar use a softer rounded-rectangle shape so the bar is not crowded by the capsule's round ends.
+* Refined typography (14/12.5pt, tighter tracking, tabular digits in subtitles) and spacing.
+* New demo GIF and pub.dev screenshots, and a neutral example page.
 * The `showCountdown` bar hides while a pill is expanded (its timer is paused), removing the doubled line above the divider.
 * Updated pub.dev screenshots and the example app (starts in replace mode, theme-aware text colors in expanded cards).
 

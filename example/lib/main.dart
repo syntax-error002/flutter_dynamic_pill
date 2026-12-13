@@ -35,9 +35,15 @@ class _DynamicPillShowcaseAppState extends State<DynamicPillShowcaseApp> {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'dynamic_pill — Live Playground',
+      // Neutral page chrome so the pill is the only thing with color.
       theme: ThemeData(
-        brightness: isDarkPage ? Brightness.dark : Brightness.light,
-        colorSchemeSeed: const Color(0xFF2563EB),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF0A84FF),
+          brightness: isDarkPage ? Brightness.dark : Brightness.light,
+          dynamicSchemeVariant: DynamicSchemeVariant.neutral,
+        ),
+        scaffoldBackgroundColor:
+            isDarkPage ? const Color(0xFF000000) : const Color(0xFFF5F5F7),
       ),
       builder: (context, child) {
         return DynamicPillScope(

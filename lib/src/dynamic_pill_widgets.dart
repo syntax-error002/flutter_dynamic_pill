@@ -210,22 +210,16 @@ class ToneLeadingIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (tone == DynamicPillTone.loading) {
-      return Container(
-        width: 28.0,
-        height: 28.0,
-        decoration: BoxDecoration(
-          color: accent.withValues(alpha: 0.14),
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: accent.withValues(alpha: 0.25),
-            width: 1.0,
+      return SizedBox(
+        width: 26.0,
+        height: 26.0,
+        child: Padding(
+          padding: const EdgeInsets.all(3.0),
+          child: PillSpinner(
+            value: progress,
+            color: accent,
+            trackColor: accent.withValues(alpha: 0.2),
           ),
-        ),
-        padding: const EdgeInsets.all(5.5),
-        child: PillSpinner(
-          value: progress,
-          color: accent,
-          trackColor: accent.withValues(alpha: 0.18),
         ),
       );
     }
@@ -240,26 +234,15 @@ class ToneLeadingIcon extends StatelessWidget {
     };
 
     return Container(
-      width: 28.0,
-      height: 28.0,
+      width: 26.0,
+      height: 26.0,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            accent.withValues(alpha: 0.28),
-            accent.withValues(alpha: 0.12),
-          ],
-        ),
+        color: accent.withValues(alpha: 0.16),
         shape: BoxShape.circle,
-        border: Border.all(
-          color: accent.withValues(alpha: 0.32),
-          width: 1.0,
-        ),
       ),
       alignment: Alignment.center,
       child: CustomPaint(
-        size: const Size.square(14.0),
+        size: const Size.square(13.0),
         painter: PillGlyphPainter(glyph: glyph, color: accent),
       ),
     );
@@ -419,7 +402,7 @@ class PillGlyphPainter extends CustomPainter {
     final stroke = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.9
+      ..strokeWidth = 2.0
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
@@ -507,23 +490,17 @@ class ProgressPercentBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final safe = progress.isFinite ? progress.clamp(0.0, 1.0) : 0.0;
     final pct = (safe * 100).round();
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7.0, vertical: 3.0),
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(999.0),
-      ),
-      child: Text(
-        '$pct%',
-        maxLines: 1,
-        softWrap: false,
-        style: TextStyle(
-          fontSize: 11.0,
-          fontWeight: FontWeight.w700,
-          color: accent,
-          decoration: TextDecoration.none,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
+    final color = DefaultTextStyle.of(context).style.color ?? accent;
+    return Text(
+      '$pct%',
+      maxLines: 1,
+      softWrap: false,
+      style: TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w600,
+        color: color.withValues(alpha: 0.72),
+        decoration: TextDecoration.none,
+        fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );
   }
@@ -546,24 +523,21 @@ class QueueCountBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fg = DefaultTextStyle.of(context).style.color ?? accent;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 2.5),
+      padding: const EdgeInsets.symmetric(horizontal: 7.0, vertical: 3.0),
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.16),
+        color: fg.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(999.0),
-        border: Border.all(
-          color: accent.withValues(alpha: 0.28),
-          width: 1.0,
-        ),
       ),
       child: Text(
         '+$count',
         maxLines: 1,
         softWrap: false,
         style: TextStyle(
-          fontSize: 10.5,
-          fontWeight: FontWeight.w700,
-          color: accent,
+          fontSize: 11.0,
+          fontWeight: FontWeight.w600,
+          color: fg.withValues(alpha: 0.8),
           decoration: TextDecoration.none,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
@@ -605,7 +579,7 @@ class _PillActionButtonState extends State<PillActionButton> {
 
   @override
   Widget build(BuildContext context) {
-    final bgAlpha = _pressed ? 0.28 : (_hovered ? 0.22 : 0.16);
+    final bgAlpha = _pressed ? 0.3 : (_hovered ? 0.22 : 0.16);
     return Semantics(
       button: true,
       label: widget.label,
@@ -625,14 +599,10 @@ class _PillActionButtonState extends State<PillActionButton> {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
             padding:
-                const EdgeInsets.symmetric(horizontal: 11.0, vertical: 5.5),
+                const EdgeInsets.symmetric(horizontal: 12.0, vertical: 6.0),
             decoration: BoxDecoration(
               color: widget.accent.withValues(alpha: bgAlpha),
               borderRadius: BorderRadius.circular(999.0),
-              border: Border.all(
-                color: widget.accent.withValues(alpha: 0.30),
-                width: 1.0,
-              ),
             ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 110.0),
@@ -660,7 +630,7 @@ class PillLinearProgress extends StatelessWidget {
     required this.value,
     required this.accent,
     required this.trackColor,
-    this.height = 5.0,
+    this.height = 4.0,
   });
 
   /// Progress fraction in `[0.0, 1.0]`.
@@ -693,19 +663,8 @@ class PillLinearProgress extends StatelessWidget {
               ? const SizedBox.shrink()
               : DecoratedBox(
                   decoration: BoxDecoration(
+                    color: accent,
                     borderRadius: BorderRadius.circular(999.0),
-                    gradient: LinearGradient(
-                      colors: [
-                        accent.withValues(alpha: 0.85),
-                        accent,
-                      ],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: accent.withValues(alpha: 0.45),
-                        blurRadius: 6.0,
-                      ),
-                    ],
                   ),
                   child: const SizedBox.expand(),
                 ),
@@ -809,7 +768,7 @@ class _PillCountdownBarState extends State<PillCountdownBar>
         return ClipRRect(
           borderRadius: BorderRadius.circular(999.0),
           child: Container(
-            height: 2.5,
+            height: 2.0,
             color: widget.trackColor,
             alignment: Alignment.centerLeft,
             child: FractionallySizedBox(
@@ -817,7 +776,7 @@ class _PillCountdownBarState extends State<PillCountdownBar>
               heightFactor: 1.0,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: widget.accent.withValues(alpha: 0.78),
+                  color: widget.accent.withValues(alpha: 0.7),
                   borderRadius: BorderRadius.circular(999.0),
                 ),
                 child: const SizedBox.expand(),

@@ -522,7 +522,10 @@ class _DynamicPillViewportLayerState extends State<_DynamicPillViewportLayer>
                             color: theme.backgroundColor ??
                                 DynamicPillTheme.dark.backgroundColor!,
                             borderRadius: BorderRadius.circular(
-                              math.min(theme.compactBorderRadius, 28.0),
+                              math.min(
+                                _compactRadiusFor(displayEntry, theme),
+                                28.0,
+                              ),
                             ),
                             border: Border.all(
                               color: theme.borderColor ??
@@ -740,33 +743,40 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
         theme.subtitleColor ?? DynamicPillTheme.dark.subtitleColor!;
     final borderColor = theme.borderColor ?? DynamicPillTheme.dark.borderColor!;
     final accent = theme.accentFor(entry.tone);
+    // Neutral hairline for tracks and dividers, so only the accent carries
+    // color.
+    final hairline = fg.withValues(alpha: 0.1);
     final animDuration =
         widget.reduceMotion ? Duration.zero : theme.animationDuration;
 
     final baseTitleStyle = (theme.titleStyle ??
             const TextStyle(
-              fontSize: 13.5,
+              fontSize: 14.0,
               fontWeight: FontWeight.w600,
-              height: 1.25,
-              letterSpacing: -0.15,
+              height: 1.2,
+              letterSpacing: -0.2,
               decoration: TextDecoration.none,
             ))
         .copyWith(color: fg, decoration: TextDecoration.none);
 
     final baseSubtitleStyle = (theme.subtitleStyle ??
             const TextStyle(
-              fontSize: 12.0,
+              fontSize: 12.5,
               fontWeight: FontWeight.w400,
               height: 1.25,
+              letterSpacing: -0.05,
               decoration: TextDecoration.none,
+              // Steady digits for countdowns and upload speeds.
+              fontFeatures: [FontFeature.tabularFigures()],
             ))
         .copyWith(color: subColor, decoration: TextDecoration.none);
 
     final baseActionStyle = (theme.actionStyle ??
             const TextStyle(
-              fontSize: 12.0,
+              fontSize: 12.5,
               fontWeight: FontWeight.w600,
               height: 1.1,
+              letterSpacing: -0.1,
               decoration: TextDecoration.none,
             ))
         .copyWith(color: accent, decoration: TextDecoration.none);
@@ -808,13 +818,13 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
                 animation: _expandCurve,
                 builder: (context, _) {
                   final expandT = _expandCurve.value.clamp(0.0, 1.0);
-                  final compactRadiusCap = hasProgressBar ? 28.0 : 24.0;
-                  final lerpStartRadius =
-                      math.min(theme.compactBorderRadius, compactRadiusCap);
+                  // Two-line pills with a bar read as a live-activity card:
+                  // a capsule's round ends would crowd the bar.
+                  final compactRadius = _compactRadiusFor(entry, theme);
                   final radius = expandT == 0.0
-                      ? theme.compactBorderRadius
+                      ? compactRadius
                       : (lerpDouble(
-                            lerpStartRadius,
+                            math.min(compactRadius, 24.0),
                             theme.expandedBorderRadius,
                             expandT,
                           ) ??
@@ -862,91 +872,60 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
                       curve: Curves.easeOutCubic,
                       builder: (context, animatedBg, child) {
                         final activeBg = animatedBg ?? bg;
-                        return TweenAnimationBuilder<Color?>(
-                          tween: ColorTween(end: accent),
-                          duration: widget.reduceMotion
-                              ? Duration.zero
-                              : const Duration(milliseconds: 260),
-                          curve: Curves.easeOutCubic,
-                          builder: (context, animatedAccent, innerChild) {
-                            final activeAccent = animatedAccent ?? accent;
-                            final resolvedBorder = Color.lerp(
-                                  borderColor,
-                                  activeAccent.withValues(alpha: 0.34),
-                                  expandT,
-                                ) ??
-                                borderColor;
-
-                            final surfaceRadius = BorderRadius.circular(radius);
-                            final shadows = theme.elevation > 0
-                                ? [
-                                    BoxShadow(
-                                      color: theme.shadowColor ??
-                                          DynamicPillTheme.dark.shadowColor!,
-                                      blurRadius: theme.elevation * 1.85,
-                                      spreadRadius: -3.0,
-                                      offset: Offset(0, theme.elevation * 0.55),
-                                    ),
-                                    BoxShadow(
-                                      color: activeAccent.withValues(
-                                        alpha: 0.11,
-                                      ),
-                                      blurRadius: theme.elevation * 0.9,
-                                      spreadRadius: -4.0,
-                                      offset: const Offset(0, 2.0),
-                                    ),
-                                  ]
-                                : null;
-
-                            Widget surface = Container(
-                              padding: padding,
-                              decoration: BoxDecoration(
-                                color: activeBg,
-                                borderRadius: surfaceRadius,
-                                gradient: RadialGradient(
-                                  center: const Alignment(-0.85, -0.9),
-                                  radius: 1.65,
-                                  colors: [
-                                    Color.alphaBlend(
-                                      activeAccent.withValues(alpha: 0.15),
-                                      activeBg,
-                                    ),
-                                    activeBg,
-                                  ],
-                                ),
-                                border: Border.all(
-                                  color: resolvedBorder,
-                                  width: 1.0,
-                                ),
-                                boxShadow:
-                                    theme.backdropBlur > 0 ? null : shadows,
-                              ),
-                              child: innerChild,
-                            );
-
-                            if (theme.backdropBlur > 0) {
-                              surface = DecoratedBox(
-                                decoration: BoxDecoration(
-                                  borderRadius: surfaceRadius,
-                                  boxShadow: shadows,
-                                ),
-                                child: ClipRRect(
-                                  borderRadius: surfaceRadius,
-                                  child: BackdropFilter(
-                                    filter: ImageFilter.blur(
-                                      sigmaX: theme.backdropBlur,
-                                      sigmaY: theme.backdropBlur,
-                                    ),
-                                    child: surface,
+                        final surfaceRadius = BorderRadius.circular(radius);
+                        // One soft, neutral shadow. Translucent (glass)
+                        // surfaces get a lighter one so it does not show
+                        // through as a smudge.
+                        final shadows = theme.elevation > 0
+                            ? [
+                                BoxShadow(
+                                  color: (theme.shadowColor ??
+                                          DynamicPillTheme.dark.shadowColor!)
+                                      .withValues(
+                                    alpha: (theme.shadowColor ??
+                                                DynamicPillTheme
+                                                    .dark.shadowColor!)
+                                            .a *
+                                        (theme.backdropBlur > 0 ? 0.6 : 1.0),
                                   ),
+                                  blurRadius: theme.elevation * 1.6,
+                                  spreadRadius: -2.0,
+                                  offset: Offset(0, theme.elevation * 0.45),
                                 ),
-                              );
-                            }
+                              ]
+                            : null;
 
-                            return surface;
-                          },
+                        Widget surface = Container(
+                          padding: padding,
+                          decoration: BoxDecoration(
+                            color: activeBg,
+                            borderRadius: surfaceRadius,
+                            border: Border.all(color: borderColor, width: 1.0),
+                            boxShadow: theme.backdropBlur > 0 ? null : shadows,
+                          ),
                           child: child,
                         );
+
+                        if (theme.backdropBlur > 0) {
+                          surface = DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: surfaceRadius,
+                              boxShadow: shadows,
+                            ),
+                            child: ClipRRect(
+                              borderRadius: surfaceRadius,
+                              child: BackdropFilter(
+                                filter: ImageFilter.blur(
+                                  sigmaX: theme.backdropBlur,
+                                  sigmaY: theme.backdropBlur,
+                                ),
+                                child: surface,
+                              ),
+                            ),
+                          );
+                        }
+
+                        return surface;
                       },
                       child: AnimatedSize(
                         duration: animDuration,
@@ -1000,12 +979,12 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
                                   },
                                 ),
                               if (hasProgressBar) ...[
-                                const SizedBox(height: 10.0),
+                                const SizedBox(height: 9.0),
                                 _ZeroIntrinsicWidth(
                                     child: PillLinearProgress(
                                   value: entry.progress!,
                                   accent: accent,
-                                  trackColor: borderColor,
+                                  trackColor: hairline,
                                 )),
                               ],
                               if (showCountdownBar) ...[
@@ -1019,7 +998,7 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
                                           entry.duration!,
                                   isPaused: widget.controller.isPaused,
                                   accent: accent,
-                                  trackColor: borderColor,
+                                  trackColor: hairline,
                                 )),
                               ],
                               if (activeExpandedChild != null &&
@@ -1039,7 +1018,7 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
                                           const SizedBox(height: 12.0),
                                           Container(
                                             height: 1.0,
-                                            color: borderColor,
+                                            color: hairline,
                                           ),
                                           const SizedBox(height: 12.0),
                                           ConstrainedBox(
@@ -1321,4 +1300,16 @@ class _RenderNaturalWidthRow extends RenderProxyBox {
     }
     return total;
   }
+}
+
+/// Compact corner radius: a full capsule, or a softer rounded rectangle when
+/// the pill carries a progress or countdown bar.
+double _compactRadiusFor(DynamicPillEntry entry, DynamicPillTheme theme) {
+  final hasBar = entry.progress != null ||
+      (entry.showCountdown &&
+          entry.duration != null &&
+          entry.tone != DynamicPillTone.loading);
+  return hasBar
+      ? math.min(theme.compactBorderRadius, 22.0)
+      : theme.compactBorderRadius;
 }
