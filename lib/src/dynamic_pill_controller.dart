@@ -35,7 +35,9 @@ class DynamicPillController extends ChangeNotifier {
   Timer? _dismissTimer;
   Timer? _countdownTicker;
   Duration? _remainingDuration;
-  DateTime? _timerStartedAt;
+  // Monotonic clock for the running dismiss timer: unaffected by the user
+  // or the network changing the device's wall-clock time.
+  final Stopwatch _timerClock = Stopwatch();
   StreamSubscription<double>? _progressSub;
 
   /// Default queuing strategy used when an incoming entry does not specify
@@ -74,8 +76,8 @@ class DynamicPillController extends ChangeNotifier {
   Duration? get remainingDuration {
     final base = _remainingDuration;
     if (base == null || _entry == null) return null;
-    if (isPaused || _timerStartedAt == null) return base;
-    final elapsed = DateTime.now().difference(_timerStartedAt!);
+    if (isPaused || !_timerClock.isRunning) return base;
+    final elapsed = _timerClock.elapsed;
     final left = base - elapsed;
     return left > Duration.zero ? left : Duration.zero;
   }
@@ -737,9 +739,9 @@ class DynamicPillController extends ChangeNotifier {
     if (wasPaused == nowPaused) return;
     if (nowPaused) {
       if (_dismissTimer != null &&
-          _timerStartedAt != null &&
+          _timerClock.isRunning &&
           _remainingDuration != null) {
-        final elapsed = DateTime.now().difference(_timerStartedAt!);
+        final elapsed = _timerClock.elapsed;
         final left = _remainingDuration! - elapsed;
         _remainingDuration = left > Duration.zero ? left : Duration.zero;
       }
@@ -805,7 +807,9 @@ class DynamicPillController extends ChangeNotifier {
   void _scheduleTimerIfNeeded() {
     final duration = _remainingDuration;
     if (duration == null || isPaused || _entry == null) return;
-    _timerStartedAt = DateTime.now();
+    _timerClock
+      ..reset()
+      ..start();
     // A zero duration still goes through a timer, so the pill is dismissed
     // after the current call finishes instead of re-entering it.
     _dismissTimer = Timer(
@@ -817,7 +821,9 @@ class DynamicPillController extends ChangeNotifier {
   void _cancelTimer() {
     _dismissTimer?.cancel();
     _dismissTimer = null;
-    _timerStartedAt = null;
+    _timerClock
+      ..stop()
+      ..reset();
   }
 
   void _cancelCountdownTicker() {

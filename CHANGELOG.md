@@ -6,6 +6,7 @@
 * **Fixed:** an in-place `show()` that keeps the same single-subscription `progressStream` no longer throws.
 * **Fixed:** the auto-dismiss timer is now held correctly. Hovering or dragging keeps a pill that replaces the hovered one on screen, collapsing keeps an explicit `pauseTimer()` hold, and removing `expandedChild` while expanded releases the hold instead of freezing the pill.
 * **Fixed:** the `showCountdown` bar re-syncs after `updateEntry(resetTimer: true)`.
+* **Fixed:** auto-dismiss timing uses a monotonic clock, so a device clock change can no longer cut a pill short or keep it on screen.
 * **Fixed:** a listener leak on every expand/collapse animation frame.
 * **Fixed:** after a swipe-to-dismiss, the next queued pill now plays its own entrance instead of springing back from the swipe position.
 * **Added:** `updateProgress(..., id:)` on the controller and the `DynamicPill` facade to update only a specific pill, plus `DynamicPillController.timerEpoch`.
