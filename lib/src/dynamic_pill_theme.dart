@@ -420,6 +420,66 @@ class DynamicPillTheme {
       actionStyle: TextStyle.lerp(first.actionStyle, second.actionStyle, t),
     );
   }
+
+  // Value equality lets DynamicPillThemeScope skip notifying dependents when
+  // an identical theme is resolved again on rebuild.
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is DynamicPillTheme &&
+        other.backgroundColor == backgroundColor &&
+        other.foregroundColor == foregroundColor &&
+        other.subtitleColor == subtitleColor &&
+        other.borderColor == borderColor &&
+        other.neutralColor == neutralColor &&
+        other.infoColor == infoColor &&
+        other.successColor == successColor &&
+        other.warningColor == warningColor &&
+        other.errorColor == errorColor &&
+        other.loadingColor == loadingColor &&
+        other._compactBorderRadius == _compactBorderRadius &&
+        other._expandedBorderRadius == _expandedBorderRadius &&
+        other._compactPadding == _compactPadding &&
+        other._expandedPadding == _expandedPadding &&
+        other._compactMaxWidth == _compactMaxWidth &&
+        other._expandedMaxWidth == _expandedMaxWidth &&
+        other._elevation == _elevation &&
+        other._backdropBlur == _backdropBlur &&
+        other.shadowColor == shadowColor &&
+        other._animationDuration == _animationDuration &&
+        other._animationCurve == _animationCurve &&
+        other.titleStyle == titleStyle &&
+        other.subtitleStyle == subtitleStyle &&
+        other.actionStyle == actionStyle;
+  }
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        backgroundColor,
+        foregroundColor,
+        subtitleColor,
+        borderColor,
+        neutralColor,
+        infoColor,
+        successColor,
+        warningColor,
+        errorColor,
+        loadingColor,
+        _compactBorderRadius,
+        _expandedBorderRadius,
+        _compactPadding,
+        _expandedPadding,
+        _compactMaxWidth,
+        _expandedMaxWidth,
+        _elevation,
+        _backdropBlur,
+        shadowColor,
+        _animationDuration,
+        _animationCurve,
+        titleStyle,
+        subtitleStyle,
+        actionStyle,
+      ]);
 }
 
 /// Provides a [DynamicPillTheme] to descendant `DynamicPillScope` widgets

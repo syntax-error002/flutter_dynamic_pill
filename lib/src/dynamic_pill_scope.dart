@@ -299,9 +299,24 @@ class _DynamicPillViewportLayerState extends State<_DynamicPillViewportLayer>
     final nextGen = widget.controller.generation;
 
     if (nextVisible) {
+      final promotedBySwipe =
+          _isDismissingViaSwipe && _wasVisible && nextGen != _lastGeneration;
       _renderedEntry = nextEntry;
       _isDismissingViaSwipe = false;
-      if (!_wasVisible) {
+      if (promotedBySwipe) {
+        // The swiped pill is gone and the next queued pill took its place:
+        // play a fresh entrance instead of bouncing back from the swipe.
+        _dragReturnController.stop();
+        _dragOffset = Offset.zero;
+        _isDragging = false;
+        if (_reduceMotion) {
+          _presenceController.value = 1.0;
+        } else {
+          _presenceController.animateWith(
+            SpringSimulation(_entranceSpring, 0.0, 1.0, 0.0),
+          );
+        }
+      } else if (!_wasVisible) {
         _dragReturnController.stop();
         _dragOffset = Offset.zero;
         if (initial || _reduceMotion) {
@@ -317,6 +332,7 @@ class _DynamicPillViewportLayerState extends State<_DynamicPillViewportLayer>
     } else if (_wasVisible) {
       _isPressed = false;
       _isHovered = false;
+      _isDragging = false;
       if (_reduceMotion) {
         _presenceController.value = 0.0;
         _renderedEntry = null;
@@ -331,10 +347,29 @@ class _DynamicPillViewportLayerState extends State<_DynamicPillViewportLayer>
       }
     }
 
+    final generationChanged = nextGen != _lastGeneration;
     _wasVisible = nextVisible;
     _lastGeneration = nextGen;
     if (!initial) {
       setState(() {});
+    }
+
+    // A new pill resets the controller's hold. If the pointer is still over
+    // the pill (hover) or holding it (drag), keep its timer paused.
+    if (generationChanged &&
+        nextVisible &&
+        _isPointerHolding &&
+        !widget.controller.isPaused) {
+      widget.controller.pauseTimer();
+    }
+  }
+
+  bool get _isPointerHolding => _isHovered || _isDragging;
+
+  /// Releases the hover/drag hold unless the pointer is still holding.
+  void _releasePointerHold() {
+    if (!_isPointerHolding) {
+      widget.controller.resumeTimer();
     }
   }
 
@@ -377,9 +412,8 @@ class _DynamicPillViewportLayerState extends State<_DynamicPillViewportLayer>
 
   void _handleDragEnd(DragEndDetails details, DynamicPillEntry entry) {
     if (!entry.isDismissible) {
-      if (!widget.controller.isExpanded) {
-        widget.controller.resumeTimer();
-      }
+      _isDragging = false;
+      _releasePointerHold();
       return;
     }
     final velocity = details.velocity.pixelsPerSecond;
@@ -396,9 +430,7 @@ class _DynamicPillViewportLayerState extends State<_DynamicPillViewportLayer>
       widget.controller.dismiss();
     } else {
       _animateDragBack();
-      if (!widget.controller.isExpanded) {
-        widget.controller.resumeTimer();
-      }
+      _releasePointerHold();
     }
   }
 
@@ -437,7 +469,8 @@ class _DynamicPillViewportLayerState extends State<_DynamicPillViewportLayer>
       final stackDepth =
           showStackBackdrops ? math.min(widget.maxVisibleStack, queueCount) : 0;
 
-      pillLayer = AnimatedBuilder(
+      pillLayer = RepaintBoundary(
+          child: AnimatedBuilder(
         animation: _presenceController,
         builder: (context, child) {
           final t = _presenceController.value;
@@ -516,9 +549,7 @@ class _DynamicPillViewportLayerState extends State<_DynamicPillViewportLayer>
                   _isHovered = false;
                   _isPressed = false;
                 });
-                if (!widget.controller.isExpanded) {
-                  widget.controller.resumeTimer();
-                }
+                _releasePointerHold();
               },
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -541,9 +572,7 @@ class _DynamicPillViewportLayerState extends State<_DynamicPillViewportLayer>
                   if (displayEntry.isDismissible) {
                     _animateDragBack();
                   }
-                  if (!widget.controller.isExpanded) {
-                    widget.controller.resumeTimer();
-                  }
+                  _releasePointerHold();
                 },
                 onTap: () {
                   if (displayEntry.onTap != null) {
@@ -580,7 +609,7 @@ class _DynamicPillViewportLayerState extends State<_DynamicPillViewportLayer>
             ),
           ],
         ),
-      );
+      ));
     }
 
     final keyboardInset = (widget.avoidKeyboard && isBottom)
@@ -639,7 +668,8 @@ class _DynamicPillCard extends StatefulWidget {
 class _DynamicPillCardState extends State<_DynamicPillCard>
     with SingleTickerProviderStateMixin {
   late final AnimationController _expandController;
-  late final Animation<double> _expandCurve;
+  late final CurvedAnimation _expandCurve;
+  late final CurvedAnimation _expandedContentFade;
   Widget? _lastExpandedChild;
 
   @override
@@ -662,6 +692,12 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
       parent: _expandController,
       curve: widget.theme.animationCurve,
       reverseCurve: Curves.easeInOutCubic,
+    );
+    // Created once: building a CurvedAnimation per frame leaks a status
+    // listener on the controller each time.
+    _expandedContentFade = CurvedAnimation(
+      parent: _expandController,
+      curve: const Interval(0.2, 1.0, curve: Curves.easeOut),
     );
   }
 
@@ -687,6 +723,8 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
 
   @override
   void dispose() {
+    _expandedContentFade.dispose();
+    _expandCurve.dispose();
     _expandController.dispose();
     super.dispose();
   }
@@ -743,6 +781,7 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
     return Semantics(
       container: true,
       liveRegion: true,
+      onDismiss: entry.isDismissible ? widget.controller.dismiss : null,
       label: entry.subtitle != null
           ? '${entry.title}. ${entry.subtitle}'
           : entry.title,
@@ -944,7 +983,7 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
                             if (showCountdownBar) ...[
                               const SizedBox(height: 8.0),
                               PillCountdownBar(
-                                generation: widget.controller.generation,
+                                generation: widget.controller.timerEpoch,
                                 totalDuration: entry.duration!,
                                 remainingDuration:
                                     widget.controller.remainingDuration ??
@@ -962,14 +1001,7 @@ class _DynamicPillCardState extends State<_DynamicPillCard>
                                   alignment: Alignment.topCenter,
                                   heightFactor: expandT,
                                   child: FadeTransition(
-                                    opacity: CurvedAnimation(
-                                      parent: _expandController,
-                                      curve: const Interval(
-                                        0.2,
-                                        1.0,
-                                        curve: Curves.easeOut,
-                                      ),
-                                    ),
+                                    opacity: _expandedContentFade,
                                     child: Column(
                                       mainAxisSize: MainAxisSize.min,
                                       crossAxisAlignment:

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dynamic_pill/dynamic_pill.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -854,6 +855,211 @@ void main() {
 
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Details'), findsNothing);
+    });
+  });
+
+  group('Queue, timer & run correctness', () {
+    testWidgets('queued timer() never mutates the active pill', (tester) async {
+      final controller =
+          DynamicPillController(queueMode: DynamicPillQueueMode.enqueue);
+      addTearDown(controller.dispose);
+
+      controller.info('Active', duration: null, haptics: false);
+      controller.timer(
+        'Countdown',
+        duration: const Duration(seconds: 1),
+        completedTitle: 'Countdown done',
+        haptics: false,
+      );
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(controller.currentEntry!.title, 'Active');
+      expect(controller.currentEntry!.subtitle, isNull);
+      expect(controller.currentEntry!.progress, isNull);
+
+      controller.dismiss();
+      expect(controller.currentEntry!.title, 'Countdown');
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(controller.currentEntry!.title, 'Countdown done');
+      await tester.pump(const Duration(seconds: 4));
+      expect(controller.isVisible, isFalse);
+    });
+
+    testWidgets('run() in enqueue mode without id never leaves a stuck pill',
+        (tester) async {
+      final controller =
+          DynamicPillController(queueMode: DynamicPillQueueMode.enqueue);
+      addTearDown(controller.dispose);
+
+      controller.info('Active',
+          duration: const Duration(seconds: 1), haptics: false);
+      await controller.run('Saving', () async => 1, haptics: false);
+      expect(controller.queue.single.tone, DynamicPillTone.success);
+
+      await tester.pump(const Duration(seconds: 2));
+      expect(controller.currentEntry!.title, 'Done');
+      await tester.pump(const Duration(seconds: 4));
+      expect(controller.isVisible, isFalse);
+    });
+
+    testWidgets('run() still morphs after an in-place update of its id',
+        (tester) async {
+      final controller = DynamicPillController();
+      addTearDown(controller.dispose);
+      final task = Completer<int>();
+
+      final future = controller.run('Uploading', () => task.future, id: 'job');
+      controller.loading('Uploading', id: 'job', progress: 0.5);
+      task.complete(1);
+      await future;
+
+      expect(controller.currentEntry!.tone, DynamicPillTone.success);
+      expect(controller.currentEntry!.id, 'job');
+    });
+
+    testWidgets('timer() with zero duration and no completion shows nothing',
+        (tester) async {
+      final controller = DynamicPillController();
+      addTearDown(controller.dispose);
+      controller.info('Keep me', duration: null, haptics: false);
+      controller.timer('Instant',
+          duration: Duration.zero,
+          queueMode: DynamicPillQueueMode.enqueue,
+          haptics: false);
+      expect(controller.currentEntry!.title, 'Keep me');
+      expect(controller.queueCount, 0);
+    });
+
+    test('updateProgress with id never touches an unrelated pill', () {
+      final controller =
+          DynamicPillController(queueMode: DynamicPillQueueMode.enqueue);
+      addTearDown(controller.dispose);
+
+      controller.info('Unrelated', duration: null, haptics: false);
+      controller.loading('Upload', id: 'up', haptics: false);
+      controller.updateProgress(0.4, id: 'up', subtitle: '40%');
+
+      expect(controller.currentEntry!.progress, isNull);
+      expect(controller.currentEntry!.subtitle, isNull);
+      expect(controller.queue.single.progress, 0.4);
+      expect(controller.queue.single.subtitle, '40%');
+
+      controller.updateProgress(0.9, id: 'missing');
+      expect(controller.currentEntry!.progress, isNull);
+    });
+
+    test('in-place show() keeps a single-subscription progress stream', () {
+      final controller = DynamicPillController();
+      addTearDown(controller.dispose);
+      final stream = StreamController<double>();
+      addTearDown(stream.close);
+
+      controller.loading('Sync', id: 's', progressStream: stream.stream);
+      expect(
+        () => controller.show(
+          controller.currentEntry!.copyWith(title: 'Sync (2/3)'),
+        ),
+        returnsNormally,
+      );
+    });
+  });
+
+  group('Pause holds & countdown sync', () {
+    testWidgets('removing expandedChild while expanded releases the timer',
+        (tester) async {
+      final controller = DynamicPillController();
+      addTearDown(controller.dispose);
+
+      controller.show(
+        const DynamicPillEntry(
+          title: 'Card',
+          expandedChild: SizedBox(),
+          duration: Duration(seconds: 1),
+          haptics: false,
+        ),
+      );
+      controller.expand();
+      expect(controller.isPaused, isTrue);
+
+      controller.updateEntry(
+        (e) => const DynamicPillEntry(
+          title: 'Card',
+          duration: Duration(seconds: 1),
+          haptics: false,
+        ),
+      );
+      expect(controller.isPaused, isFalse);
+      await tester.pump(const Duration(seconds: 2));
+      expect(controller.isVisible, isFalse);
+    });
+
+    testWidgets('collapse keeps an explicit pauseTimer hold', (tester) async {
+      final controller = DynamicPillController();
+      addTearDown(controller.dispose);
+
+      controller.show(
+        const DynamicPillEntry(
+          title: 'Card',
+          expandedChild: SizedBox(),
+          duration: Duration(seconds: 1),
+          haptics: false,
+        ),
+      );
+      controller.pauseTimer();
+      controller.expand();
+      controller.collapse();
+      await tester.pump(const Duration(seconds: 2));
+      expect(controller.isVisible, isTrue);
+
+      controller.resumeTimer();
+      await tester.pump(const Duration(seconds: 2));
+      expect(controller.isVisible, isFalse);
+    });
+
+    test('updateEntry(resetTimer: true) advances timerEpoch', () {
+      final controller = DynamicPillController();
+      addTearDown(controller.dispose);
+      controller.info('Hello', haptics: false);
+      final epoch = controller.timerEpoch;
+      controller.updateEntry((e) => e, resetTimer: true);
+      expect(controller.timerEpoch, epoch + 1);
+    });
+
+    testWidgets('hovering keeps a replacement pill on screen', (tester) async {
+      await tester.pumpWidget(wrapWithScope(home: const SizedBox.expand()));
+
+      DynamicPill.info('First', duration: const Duration(seconds: 1));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: tester.getCenter(find.text('First')));
+      await tester.pump();
+
+      DynamicPill.info('Second', duration: const Duration(seconds: 1));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+      expect(DynamicPill.currentEntry?.title, 'Second');
+
+      await mouse.moveTo(Offset.zero);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      expect(DynamicPill.isVisible, isFalse);
+    });
+
+    test('DynamicPillTheme has value equality', () {
+      // merge() builds fresh (non-canonical) instances on every call.
+      final a = DynamicPillTheme.dark.merge(
+        const DynamicPillTheme(backgroundColor: Color(0xFF101010)),
+      );
+      final b = DynamicPillTheme.dark.merge(
+        const DynamicPillTheme(backgroundColor: Color(0xFF101010)),
+      );
+      expect(identical(a, b), isFalse);
+      expect(a == b, isTrue);
+      expect(a.hashCode, b.hashCode);
+      expect(a == DynamicPillTheme.dark, isFalse);
     });
   });
 }

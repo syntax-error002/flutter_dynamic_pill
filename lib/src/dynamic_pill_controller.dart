@@ -21,9 +21,16 @@ class DynamicPillController extends ChangeNotifier {
 
   DynamicPillEntry? _entry;
   bool _isExpanded = false;
-  bool _isPaused = false;
+  bool _pausedByUser = false;
   bool _disposed = false;
   int _generation = 0;
+  int _timerEpoch = 0;
+  int _runCounter = 0;
+
+  /// Countdown configuration attached to entries created by [timer]. Looked
+  /// up by entry identity when an entry becomes active, so a queued timer only
+  /// starts ticking once it is actually on screen.
+  final Expando<_CountdownSpec> _countdownSpecs = Expando<_CountdownSpec>();
 
   Timer? _dismissTimer;
   Timer? _countdownTicker;
@@ -58,15 +65,16 @@ class DynamicPillController extends ChangeNotifier {
   /// Whether the active pill is expanded to display [DynamicPillEntry.expandedChild].
   bool get isExpanded => _isExpanded && (_entry?.expandedChild != null);
 
-  /// Whether the active auto-dismiss timer is currently paused.
-  bool get isPaused => _isPaused;
+  /// Whether the active auto-dismiss timer is currently paused, either
+  /// explicitly through [pauseTimer] or because the pill is expanded.
+  bool get isPaused => _entry != null && (_pausedByUser || isExpanded);
 
   /// Remaining duration before the active pill auto-dismisses, or `null` if
   /// the active pill is persistent.
   Duration? get remainingDuration {
     final base = _remainingDuration;
     if (base == null || _entry == null) return null;
-    if (_isPaused || _timerStartedAt == null) return base;
+    if (isPaused || _timerStartedAt == null) return base;
     final elapsed = DateTime.now().difference(_timerStartedAt!);
     final left = base - elapsed;
     return left > Duration.zero ? left : Duration.zero;
@@ -76,6 +84,12 @@ class DynamicPillController extends ChangeNotifier {
   /// or dismisses.
   int get generation => _generation;
 
+  /// Incremented whenever the auto-dismiss countdown restarts from the full
+  /// [DynamicPillEntry.duration] (a new pill, an in-place update, or
+  /// [updateEntry] with `resetTimer: true`). Countdown indicators use it to
+  /// re-sync.
+  int get timerEpoch => _timerEpoch;
+
   /// Displays [entry], honoring [DynamicPillEntry.id] in-place updates and
   /// [DynamicPillQueueMode] queuing rules.
   void show(DynamicPillEntry entry) {
@@ -83,7 +97,7 @@ class DynamicPillController extends ChangeNotifier {
 
     // In-place update when the new entry shares the active entry's non-null id.
     if (_entry != null && entry.id != null && _entry!.id == entry.id) {
-      _activateEntry(entry, preserveExpanded: true);
+      _activateEntry(entry, inPlace: true);
       return;
     }
 
@@ -102,31 +116,46 @@ class DynamicPillController extends ChangeNotifier {
       return;
     }
 
-    _activateEntry(entry, preserveExpanded: false);
+    _activateEntry(entry, inPlace: false);
   }
 
   void _activateEntry(
     DynamicPillEntry entry, {
-    required bool preserveExpanded,
+    required bool inPlace,
   }) {
-    final isNewPresentation = !preserveExpanded;
+    final previous = _entry;
+    // Keep listening when an in-place update carries the same stream: most
+    // streams are single-subscription and cannot be listened to twice.
+    final keepStream = inPlace &&
+        _progressSub != null &&
+        entry.progressStream != null &&
+        identical(previous?.progressStream, entry.progressStream);
     _generation++;
+    _timerEpoch++;
     _cancelTimer();
     _cancelCountdownTicker();
-    _cancelProgressSubscription();
+    if (!keepStream) _cancelProgressSubscription();
 
     _entry = entry;
-    _isExpanded = preserveExpanded
+    _isExpanded = inPlace
         ? (_isExpanded && entry.expandedChild != null)
         : (entry.initiallyExpanded && entry.expandedChild != null);
-    _isPaused = _isExpanded;
+    if (!inPlace) {
+      // A brand-new presentation starts with a running timer. Hover/drag
+      // holds are re-applied by the scope if the pointer is still on the pill.
+      _pausedByUser = false;
+    }
     _remainingDuration = entry.duration;
 
-    if (isNewPresentation && entry.haptics) {
+    // Fire haptics for new presentations, and for in-place morphs that change
+    // meaning (for example loading -> success), but not for progress updates.
+    final toneChanged = previous == null || previous.tone != entry.tone;
+    if (entry.haptics && (!inPlace || toneChanged)) {
       _triggerHaptic(entry.tone);
     }
 
-    _bindProgressStream(entry);
+    if (!keepStream) _bindProgressStream(entry);
+    _startCountdownIfNeeded(entry);
     _scheduleTimerIfNeeded();
     notifyListeners();
   }
@@ -134,16 +163,17 @@ class DynamicPillController extends ChangeNotifier {
   void _bindProgressStream(DynamicPillEntry entry) {
     final stream = entry.progressStream;
     if (stream == null) return;
-    final token = _generation;
-    _progressSub = stream.listen(
+    late final StreamSubscription<double> sub;
+    sub = stream.listen(
       (value) {
-        if (_disposed || token != _generation) return;
+        if (_disposed || !identical(_progressSub, sub)) return;
         updateProgress(value);
       },
       onError: (_) {
         // Intentionally ignored so transient stream errors don't crash the HUD.
       },
     );
+    _progressSub = sub;
   }
 
   /// Displays an informational pill.
@@ -344,7 +374,6 @@ class DynamicPillController extends ChangeNotifier {
     bool haptics = true,
   }) {
     final safeDuration = duration < Duration.zero ? Duration.zero : duration;
-    final totalMs = safeDuration.inMilliseconds;
 
     String formatRemaining(Duration left) {
       if (subtitleBuilder != null) return subtitleBuilder(left);
@@ -354,79 +383,85 @@ class DynamicPillController extends ChangeNotifier {
       return '$minutes:$seconds remaining';
     }
 
-    show(
-      DynamicPillEntry(
-        id: id,
-        tone: tone,
-        title: title,
-        subtitle: formatRemaining(safeDuration),
-        progress: totalMs > 0 ? 1.0 : 0.0,
-        actionLabel: actionLabel,
-        onAction: onAction,
-        expandedChild: expandedChild,
-        dismissible: dismissible,
-        queueMode: queueMode,
-        duration: null,
-        haptics: haptics,
-      ),
-    );
-
-    if (totalMs <= 0) {
-      if (completedTitle != null) {
-        show(
-          DynamicPillEntry(
+    final completedEntry = completedTitle == null
+        ? null
+        : DynamicPillEntry(
             id: id,
             tone: completedTone,
             title: completedTitle,
             subtitle: completedSubtitle,
             duration: completedDuration,
             haptics: haptics,
-          ),
-        );
-      } else {
-        dismiss();
+          );
+
+    if (safeDuration <= Duration.zero) {
+      // Nothing to count down: go straight to the completed state, if any.
+      if (completedEntry != null) {
+        show(completedEntry.copyWith(queueMode: queueMode));
       }
       return;
     }
 
-    final token = _generation;
-    var remaining = safeDuration;
-    const tick = Duration(milliseconds: 200);
-    _countdownTicker = Timer.periodic(
-      tick,
-      (t) {
-        if (_disposed || token != _generation || _entry == null) {
-          t.cancel();
-          return;
-        }
-        remaining -= tick;
-        if (remaining <= Duration.zero) {
-          t.cancel();
-          if (completedTitle != null) {
-            show(
-              DynamicPillEntry(
-                id: id,
-                tone: completedTone,
-                title: completedTitle,
-                subtitle: completedSubtitle,
-                duration: completedDuration,
-                haptics: haptics,
-              ),
-            );
-          } else {
-            dismiss();
-          }
-          return;
-        }
-
-        final fraction = (remaining.inMilliseconds / totalMs).clamp(0.0, 1.0);
-        _entry = _entry!.copyWith(
-          progress: fraction,
-          subtitle: formatRemaining(remaining),
-        );
-        notifyListeners();
-      },
+    final entry = DynamicPillEntry(
+      id: id,
+      tone: tone,
+      title: title,
+      subtitle: formatRemaining(safeDuration),
+      progress: 1.0,
+      actionLabel: actionLabel,
+      onAction: onAction,
+      expandedChild: expandedChild,
+      dismissible: dismissible,
+      queueMode: queueMode,
+      duration: null,
+      haptics: haptics,
     );
+    _countdownSpecs[entry] = _CountdownSpec(
+      duration: safeDuration,
+      format: formatRemaining,
+      completed: completedEntry,
+    );
+    show(entry);
+  }
+
+  /// Starts the live countdown for [entry] if it was created by [timer].
+  ///
+  /// The ticker is cancelled whenever another entry is activated, so it only
+  /// ever mutates its own pill. Elapsed time is derived from [Timer.tick],
+  /// which accounts for missed ticks, so the countdown does not drift when
+  /// frames are dropped or the app is briefly suspended.
+  void _startCountdownIfNeeded(DynamicPillEntry entry) {
+    final spec = _countdownSpecs[entry];
+    if (spec == null) return;
+    const tick = Duration(milliseconds: 200);
+    final totalMs = spec.duration.inMilliseconds;
+    _countdownTicker = Timer.periodic(tick, (t) {
+      if (_disposed || _entry == null) {
+        t.cancel();
+        return;
+      }
+      final remaining = spec.duration - tick * t.tick;
+      if (remaining <= Duration.zero) {
+        t.cancel();
+        _countdownTicker = null;
+        final completed = spec.completed;
+        if (completed != null) {
+          _activateEntry(
+            completed,
+            inPlace: completed.id != null && completed.id == _entry?.id,
+          );
+        } else {
+          dismiss();
+        }
+        return;
+      }
+      final fraction = (remaining.inMilliseconds / totalMs).clamp(0.0, 1.0);
+      _entry = _entry!.copyWith(
+        progress: fraction,
+        subtitle: spec.format(remaining),
+      );
+      notifyListeners();
+    });
   }
 
   /// Runs an asynchronous [task] while displaying a loading pill, then morphs
@@ -451,38 +486,60 @@ class DynamicPillController extends ChangeNotifier {
     Duration resultDuration = DynamicPillEntry.defaultDuration,
     bool haptics = true,
   }) async {
+    // Every run is tracked by id so its result can find its own pill even if
+    // that pill was updated in place or is still waiting in the queue.
+    final runId = id ?? '__dynamic_pill_run_${++_runCounter}';
     loading(
       loadingTitle,
-      id: id,
+      id: runId,
       subtitle: loadingSubtitle,
       queueMode: queueMode,
       haptics: haptics,
     );
-    final token = _generation;
 
     try {
       final result = await task();
-      if (!_disposed && token == _generation) {
-        success(
-          onSuccess?.call(result) ?? successTitle ?? 'Done',
-          id: id,
+      _settleRun(
+        runId,
+        DynamicPillEntry(
+          id: runId,
+          tone: DynamicPillTone.success,
+          title: onSuccess?.call(result) ?? successTitle ?? 'Done',
           subtitle: onSuccessSubtitle?.call(result) ?? successSubtitle,
           duration: resultDuration,
           haptics: haptics,
-        );
-      }
+        ),
+      );
       return result;
     } catch (err) {
-      if (!_disposed && token == _generation) {
-        error(
-          onError?.call(err) ?? errorTitle ?? 'Something went wrong',
-          id: id,
+      _settleRun(
+        runId,
+        DynamicPillEntry(
+          id: runId,
+          tone: DynamicPillTone.error,
+          title: onError?.call(err) ?? errorTitle ?? 'Something went wrong',
           subtitle: onErrorSubtitle?.call(err) ?? errorSubtitle,
           duration: resultDuration,
           haptics: haptics,
-        );
-      }
+        ),
+      );
       rethrow;
+    }
+  }
+
+  /// Morphs the pill tracked by [runId] into [outcome]: in place when it is
+  /// on screen, or inside the queue when it has not been shown yet. Does
+  /// nothing when the pill was replaced or dismissed in the meantime.
+  void _settleRun(String runId, DynamicPillEntry outcome) {
+    if (_disposed) return;
+    if (_entry?.id == runId) {
+      _activateEntry(outcome, inPlace: true);
+      return;
+    }
+    final idx = _queue.indexWhere((e) => e.id == runId);
+    if (idx != -1) {
+      _queue[idx] = outcome;
+      notifyListeners();
     }
   }
 
@@ -528,22 +585,38 @@ class DynamicPillController extends ChangeNotifier {
     }
   }
 
-  /// Updates the progress (and optionally [title] or [subtitle]) on the active
-  /// pill without triggering an entrance animation.
+  /// Updates the progress (and optionally [title] or [subtitle]) on a pill
+  /// without triggering an entrance animation.
+  ///
+  /// When [id] is given, only the pill with that id is updated (whether it is
+  /// on screen or queued), so a background job can never overwrite an
+  /// unrelated pill that replaced it. Without [id], the active pill is
+  /// updated.
   void updateProgress(
     double? progress, {
     String? title,
     String? subtitle,
+    String? id,
   }) {
-    if (_disposed || _entry == null) return;
+    if (_disposed) return;
     if (progress != null && !progress.isFinite) return;
     final clamped = progress?.clamp(0.0, 1.0);
-    _entry = _entry!.copyWith(
-      progress: clamped,
-      clearProgress: progress == null,
-      title: title,
-      subtitle: subtitle,
-    );
+    DynamicPillEntry apply(DynamicPillEntry e) => e.copyWith(
+          progress: clamped,
+          clearProgress: progress == null,
+          title: title,
+          subtitle: subtitle,
+        );
+
+    if (id != null && _entry?.id != id) {
+      final idx = _queue.indexWhere((e) => e.id == id);
+      if (idx == -1) return;
+      _queue[idx] = apply(_queue[idx]);
+      notifyListeners();
+      return;
+    }
+    if (_entry == null) return;
+    _entry = apply(_entry!);
     notifyListeners();
   }
 
@@ -554,16 +627,24 @@ class DynamicPillController extends ChangeNotifier {
     bool resetTimer = false,
   }) {
     if (_disposed || _entry == null) return;
+    final wasPaused = isPaused;
     final previousStream = _entry!.progressStream;
     _entry = transform(_entry!);
     if (!identical(previousStream, _entry!.progressStream)) {
       _cancelProgressSubscription();
       _bindProgressStream(_entry!);
     }
+    if (_isExpanded && _entry!.expandedChild == null) {
+      // Nothing left to show expanded; collapse so the timer is not held.
+      _isExpanded = false;
+    }
     if (resetTimer) {
+      _timerEpoch++;
       _remainingDuration = _entry!.duration;
       _cancelTimer();
       _scheduleTimerIfNeeded();
+    } else {
+      _applyPauseTransition(wasPaused);
     }
     notifyListeners();
   }
@@ -583,7 +664,12 @@ class DynamicPillController extends ChangeNotifier {
     }
     final idx = _queue.indexWhere((e) => e.id == id);
     if (idx != -1) {
-      _queue[idx] = transform(_queue[idx]);
+      final previous = _queue[idx];
+      final next = transform(previous);
+      // Keep a queued timer() pill counting down after it is transformed.
+      final spec = _countdownSpecs[previous];
+      if (spec != null) _countdownSpecs[next] = spec;
+      _queue[idx] = next;
       notifyListeners();
       return true;
     }
@@ -591,18 +677,24 @@ class DynamicPillController extends ChangeNotifier {
   }
 
   /// Expands the active pill when [DynamicPillEntry.expandedChild] is present.
+  ///
+  /// The auto-dismiss timer is held while the pill is expanded.
   void expand() {
     if (_disposed || _entry?.expandedChild == null || _isExpanded) return;
+    final wasPaused = isPaused;
     _isExpanded = true;
-    pauseTimer();
+    _applyPauseTransition(wasPaused);
     notifyListeners();
   }
 
   /// Collapses an expanded pill back to its compact capsule form.
+  ///
+  /// The auto-dismiss timer resumes unless it is also held by [pauseTimer].
   void collapse() {
     if (_disposed || !_isExpanded) return;
+    final wasPaused = isPaused;
     _isExpanded = false;
-    resumeTimer();
+    _applyPauseTransition(wasPaused);
     notifyListeners();
   }
 
@@ -617,26 +709,44 @@ class DynamicPillController extends ChangeNotifier {
   }
 
   /// Pauses the auto-dismiss countdown (for example, on hover or press).
+  ///
+  /// The hold applies to the current pill (including in-place updates of it)
+  /// and is released by [resumeTimer] or when a different pill is shown.
   void pauseTimer() {
-    if (_disposed || _isPaused) return;
-    _isPaused = true;
-    if (_dismissTimer != null &&
-        _timerStartedAt != null &&
-        _remainingDuration != null) {
-      final elapsed = DateTime.now().difference(_timerStartedAt!);
-      final left = _remainingDuration! - elapsed;
-      _remainingDuration = left > Duration.zero ? left : Duration.zero;
-    }
-    _cancelTimer();
+    if (_disposed || _pausedByUser) return;
+    final wasPaused = isPaused;
+    _pausedByUser = true;
+    _applyPauseTransition(wasPaused);
     notifyListeners();
   }
 
-  /// Resumes a paused auto-dismiss countdown.
+  /// Releases a [pauseTimer] hold. The countdown resumes unless the pill is
+  /// still expanded.
   void resumeTimer() {
-    if (_disposed || !_isPaused) return;
-    _isPaused = false;
-    _scheduleTimerIfNeeded();
+    if (_disposed || !_pausedByUser) return;
+    final wasPaused = isPaused;
+    _pausedByUser = false;
+    _applyPauseTransition(wasPaused);
     notifyListeners();
+  }
+
+  /// Freezes or restarts the dismiss timer when the effective paused state
+  /// changed from [wasPaused].
+  void _applyPauseTransition(bool wasPaused) {
+    final nowPaused = isPaused;
+    if (wasPaused == nowPaused) return;
+    if (nowPaused) {
+      if (_dismissTimer != null &&
+          _timerStartedAt != null &&
+          _remainingDuration != null) {
+        final elapsed = DateTime.now().difference(_timerStartedAt!);
+        final left = _remainingDuration! - elapsed;
+        _remainingDuration = left > Duration.zero ? left : Duration.zero;
+      }
+      _cancelTimer();
+    } else {
+      _scheduleTimerIfNeeded();
+    }
   }
 
   /// Dismisses the currently visible pill (or only entries matching [id] when
@@ -661,7 +771,7 @@ class DynamicPillController extends ChangeNotifier {
 
     if (_queue.isNotEmpty) {
       final next = _queue.removeAt(0);
-      _activateEntry(next, preserveExpanded: false);
+      _activateEntry(next, inPlace: false);
       dismissed?.onDismissed?.call();
       return;
     }
@@ -672,7 +782,7 @@ class DynamicPillController extends ChangeNotifier {
     _cancelProgressSubscription();
     _entry = null;
     _isExpanded = false;
-    _isPaused = false;
+    _pausedByUser = false;
     _remainingDuration = null;
     notifyListeners();
     dismissed?.onDismissed?.call();
@@ -694,13 +804,14 @@ class DynamicPillController extends ChangeNotifier {
 
   void _scheduleTimerIfNeeded() {
     final duration = _remainingDuration;
-    if (duration == null || _isPaused || _entry == null) return;
-    if (duration <= Duration.zero) {
-      dismiss();
-      return;
-    }
+    if (duration == null || isPaused || _entry == null) return;
     _timerStartedAt = DateTime.now();
-    _dismissTimer = Timer(duration, dismiss);
+    // A zero duration still goes through a timer, so the pill is dismissed
+    // after the current call finishes instead of re-entering it.
+    _dismissTimer = Timer(
+      duration > Duration.zero ? duration : Duration.zero,
+      dismiss,
+    );
   }
 
   void _cancelTimer() {
@@ -1077,16 +1188,21 @@ abstract final class DynamicPill {
       );
 
   /// Updates the progress on the currently visible pill.
+  ///
+  /// Pass [id] to update only the pill with that id, so a background job can
+  /// never overwrite an unrelated pill that replaced it.
   static void updateProgress(
     double? progress, {
     String? title,
     String? subtitle,
+    String? id,
     DynamicPillController? controller,
   }) =>
       _resolve(controller).updateProgress(
         progress,
         title: title,
         subtitle: subtitle,
+        id: id,
       );
 
   /// Replaces fields of the active pill in-place without resetting its timer
@@ -1130,4 +1246,16 @@ abstract final class DynamicPill {
   /// Clears all pending queued entries and dismisses the active pill.
   static void dismissAll({DynamicPillController? controller}) =>
       _resolve(controller).dismissAll();
+}
+
+class _CountdownSpec {
+  const _CountdownSpec({
+    required this.duration,
+    required this.format,
+    required this.completed,
+  });
+
+  final Duration duration;
+  final String Function(Duration remaining) format;
+  final DynamicPillEntry? completed;
 }

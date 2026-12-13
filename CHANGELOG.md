@@ -1,3 +1,17 @@
+## 0.2.1
+
+* **Fixed:** a `timer()` pill queued behind another pill no longer counts down on, rewrites, or dismisses that pill. It starts ticking only once it is on screen, and its countdown no longer drifts when frames are dropped.
+* **Fixed:** `run()` / `runSafely()` no longer leave a never-ending loading pill in `enqueue`/`stack` mode, and still morph to success/error after the loading pill is updated in place by `id`.
+* **Fixed:** `timer()` with a zero duration no longer dismisses an unrelated pill.
+* **Fixed:** an in-place `show()` that keeps the same single-subscription `progressStream` no longer throws.
+* **Fixed:** the auto-dismiss timer is now held correctly. Hovering or dragging keeps a pill that replaces the hovered one on screen, collapsing keeps an explicit `pauseTimer()` hold, and removing `expandedChild` while expanded releases the hold instead of freezing the pill.
+* **Fixed:** the `showCountdown` bar re-syncs after `updateEntry(resetTimer: true)`.
+* **Fixed:** a listener leak on every expand/collapse animation frame.
+* **Fixed:** after a swipe-to-dismiss, the next queued pill now plays its own entrance instead of springing back from the swipe position.
+* **Added:** `updateProgress(..., id:)` on the controller and the `DynamicPill` facade to update only a specific pill, plus `DynamicPillController.timerEpoch`.
+* **Improved:** `DynamicPillTheme` has value equality (avoids rebuilding expanded content every frame), the pill paints in its own `RepaintBoundary`, haptics fire when an in-place update changes tone (for example loading → success), and screen readers get a dismiss action on dismissible pills.
+* **Fixed:** `flutter_lints` constraint now matches the declared minimum Dart SDK.
+
 ## 0.2.0
 
 * **Notification Queues & Stacking:** Added `DynamicPillQueueMode` (`replace`, `enqueue`, `stack`) to `DynamicPillScope`, `DynamicPillController`, and `DynamicPillEntry`, including peeking stacked pill cards, `+N` queue count badges, `clearQueue()`, and `dismissAll()`.

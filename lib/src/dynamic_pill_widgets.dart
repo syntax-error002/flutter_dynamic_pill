@@ -724,7 +724,8 @@ class PillCountdownBar extends StatefulWidget {
     required this.trackColor,
   });
 
-  /// Controller generation token to restart cleanly for new pills.
+  /// Restart token: whenever it changes, the bar refills from
+  /// [remainingDuration] (for example, a new pill or a timer reset).
   final int generation;
 
   /// Full entry duration.

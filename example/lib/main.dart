@@ -122,8 +122,11 @@ class ShowcaseHomePage extends StatelessWidget {
       step++;
       final progress = (step / 14).clamp(0.0, 1.0);
       controller.add(progress);
+      // Target the upload pill by id so another pill shown meanwhile is
+      // never overwritten with upload progress.
       DynamicPill.updateProgress(
         progress,
+        id: jobId,
         subtitle: '${(progress * 100).round()}% uploaded • 14.2 MB/s',
       );
       if (step >= 14) {

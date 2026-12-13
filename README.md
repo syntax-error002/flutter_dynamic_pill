@@ -97,8 +97,13 @@ DynamicPill.loading(
   progressStream: uploadProgressStream,
 );
 
-// Or update imperatively:
-DynamicPill.updateProgress(0.65, subtitle: '65% uploaded • 14.2 MB/s');
+// Or update imperatively. Passing `id` targets only that pill, so progress
+// never lands on an unrelated pill that replaced it:
+DynamicPill.updateProgress(
+  0.65,
+  id: 'ipa-upload',
+  subtitle: '65% uploaded • 14.2 MB/s',
+);
 ```
 
 ### 3. Expandable Live-Activity Card & Adaptive Buttons

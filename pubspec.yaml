@@ -3,7 +3,7 @@ description: >-
   Cross-platform Dynamic Island style morphing status pill, frosted glass HUD,
   promise toast, notification stack, and expandable action card for Flutter
   with zero dependencies.
-version: 0.2.0
+version: 0.2.1
 repository: https://github.com/syntax-error002/flutter_dynamic_pill
 issue_tracker: https://github.com/syntax-error002/flutter_dynamic_pill/issues
 homepage: https://syntax-error002.github.io/flutter_dynamic_pill/
@@ -39,6 +39,6 @@ dependencies:
     sdk: flutter
 
 dev_dependencies:
-  flutter_lints: ^6.0.0
+  flutter_lints: ^5.0.0
   flutter_test:
     sdk: flutter
